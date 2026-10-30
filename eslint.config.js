@@ -5,7 +5,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-	{ ignores: ["dist"] },
+	{ ignores: ["dist", "worker-configuration.d.ts"] },
 	{
 		extends: [js.configs.recommended, ...tseslint.configs.recommended],
 		files: ["**/*.{ts,tsx}"],
@@ -23,6 +23,13 @@ export default tseslint.config(
 				"warn",
 				{ allowConstantExport: true },
 			],
+		},
+	},
+	{
+		files: ["src/react-app/components/ui/**/*.tsx"],
+		rules: {
+			// shadcn primitives intentionally export hooks and variant helpers with components.
+			"react-refresh/only-export-components": "off",
 		},
 	},
 );

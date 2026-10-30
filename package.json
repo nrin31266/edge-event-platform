@@ -13,9 +13,25 @@
 		"publish": true
 	},
 	"dependencies": {
+		"@base-ui/react": "^1.9.0",
+		"@fontsource-variable/raleway": "^5.3.0",
+		"@remixicon/react": "^4.9.0",
+		"@shadcn/react": "^0.3.1",
+		"class-variance-authority": "^0.7.1",
+		"cmdk": "^1.1.1",
+		"cn": "^0.5.0",
+		"date-fns": "^4.4.0",
+		"embla-carousel-react": "^8.6.0",
 		"hono": "4.11.1",
+		"input-otp": "^1.5.0",
 		"react": "19.2.1",
-		"react-dom": "19.2.1"
+		"react-day-picker": "^10.0.2",
+		"react-dom": "19.2.1",
+		"react-resizable-panels": "^4.15.1",
+		"recharts": "3.8.0",
+		"shadcn": "^4.23.0",
+		"shiki": "^4.5.0",
+		"tw-animate-css": "^1.4.0"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "1.52.1",
@@ -39,7 +55,7 @@
 	"scripts": {
 		"build": "tsc -b && vite build",
 		"cf-typegen": "wrangler types",
-		"check": "tsc && vite build && wrangler deploy --dry-run",
+		"check": "tsc -b && vite build && wrangler deploy --dry-run",
 		"deploy": "wrangler deploy",
 		"dev": "vite",
 		"lint": "eslint .",
