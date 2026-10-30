@@ -1,6 +1,7 @@
 {
-	"name": "vite-react-template",
-	"description": "A template for building a React application with Vite, Hono, and Cloudflare Workers",
+	"name": "edge-event-platform",
+	"packageManager": "pnpm@11.22.0",
+	"description": "Edge-serverless event registration, QR check-in, and attendance analytics system",
 	"cloudflare": {
 		"label": "Vite React Template",
 		"products": [
@@ -40,7 +41,7 @@
 		"deploy": "wrangler deploy",
 		"dev": "vite",
 		"lint": "eslint .",
-		"preview": "npm run build && vite preview"
+		"preview": "pnpm build && vite preview"
 	},
 	"type": "module"
 }
