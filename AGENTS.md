@@ -1,62 +1,68 @@
-# Cloudflare Workers
+# Edge Event Platform — working contract
 
-STOP. Your knowledge of Cloudflare Workers APIs and limits may be outdated. Always retrieve current documentation before any Workers, KV, R2, D1, Durable Objects, Queues, Vectorize, AI, or Agents SDK task.
+A four-person academic project. Keep changes understandable, reviewable, and
+supported by real evidence. The current application is a foundation; future
+product scope is not implemented behavior.
 
-## Docs
+## Read for the task
 
-- https://developers.cloudflare.com/workers/
-- MCP: `https://docs.mcp.cloudflare.com/mcp`
+| Task                                                                                              | Read and verify                                                                                                                           |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Routine: copy, CSS, isolated edits                                                                | Applicable instructions and affected files; check the diff and affected lint/types as needed                                              |
+| Feature-local: shared logic, multi-file changes, unclear bugs                                     | [Docs map](docs/README.md), relevant owners and callers; a brief plan and targeted regression checks                                      |
+| High-impact: schema, auth, security, concurrency, API contracts, CI, Wrangler, major dependencies | Relevant requirements/architecture, consumers, and current official docs; state risks and run integration checks or the full project gate |
 
-For all limits and quotas, retrieve from the product's `/platform/limits/` page. eg. `/workers/platform/limits`
+Use targeted `rg` searches and read on demand. Do not load all docs or skills for
+every task. Context7 is optional for unfamiliar or version-sensitive library APIs;
+use official documentation when it is unavailable.
 
-## Commands
+## Respect the owner
 
-| Command | Purpose |
-|---------|---------|
-| `npx wrangler dev` | Local development |
-| `npx wrangler deploy` | Deploy to Cloudflare |
-| `npx wrangler types` | Generate TypeScript types |
+[docs/README.md](docs/README.md) maps questions to canonical sources. Code describes
+current behavior; accepted requirements define intended behavior; configuration
+owns versions and commands. Draft requirements describe future scope, not completed
+features. Investigate disagreements instead of assuming code or prose always wins.
+Update the owning document when intentionally changing its contract; link to it
+from other docs rather than copying the rules.
 
-Run `wrangler types` after changing bindings in wrangler.jsonc.
+## Keep the foundation intact
 
-## Local Explorer (Debugging & Inspection)
+- Preserve Workers, Hono, React/Vite, Tailwind/shadcn, pnpm, and the D1/Drizzle
+  direction. Explain a concrete reason before changing the stack. Keep this one
+  deployable application; create modules only when real code needs them.
+- Frontend alias: `@/* -> ./src/react-app/*`; retain the complete local UI collection.
+  Reuse its components and existing theme tokens. Design details belong in
+  [architecture](docs/architecture/overview.md#frontend-foundation).
+- Use pnpm and its lockfile. Keep TypeScript strict; avoid `any`, speculative
+  wrappers, unrelated refactors, and dependencies without a concrete need.
+- Validate external input, preserve error handling, and enforce authorization on
+  the server. Keep secrets out of git, logs, and client code, including `VITE_*`.
+  Do not call the database from React or expose personal information in QR tickets.
+- Preserve user work, history, and `baseline-cloudflare-template`. Pushes,
+  deployments, and remote resource changes require task authorization.
 
-When running `npx wrangler dev`, a Local Explorer API is available for inspecting and debugging local Workers, bindings, and storage state. The API base URL is printed in the terminal when the dev server starts.
+## Cloudflare work
 
-Key endpoints (relative to the dev server URL):
+Before Workers, bindings, Wrangler, or other Cloudflare product work, retrieve
+relevant [current official documentation](https://developers.cloudflare.com/workers/).
+Read quotas from the affected product's `/platform/limits/` page. Check installed
+versions and compatibility settings; do not assume generic Node APIs work in Workers.
+After binding changes, run `pnpm cf-typegen` and typecheck. Never hand-edit generated
+`worker-configuration.d.ts` to silence tooling. Local Explorer and operational
+references are in [development setup](docs/development/setup.md#cloudflare-work).
 
-| Endpoint | Description |
-|----------|-------------|
-| `GET /cdn-cgi/local/explorer/api/local/workers` | List local Workers and their bindings |
-| `GET /cdn-cgi/local/explorer/api/storage/kv/namespaces` | List KV namespaces |
-| `GET /cdn-cgi/local/explorer/api/d1/database` | List D1 databases |
-| `GET /cdn-cgi/local/explorer/api/r2/buckets` | List R2 buckets |
-| `GET /cdn-cgi/local/explorer/api/workers/durable_objects/namespaces` | List Durable Object namespaces |
-| `GET /cdn-cgi/local/explorer/api/workflows` | List Workflows |
-| `POST /cdn-cgi/local/explorer/api/local/observability/query` | Run a read-only SQL query (SELECT/WITH only) over captured request traces and console logs. Tables: `spans`, `logs` (read attributes via `json(attributes)`). Example: `curl -X POST <base>/cdn-cgi/local/explorer/api/local/observability/query -H 'Content-Type: application/json' -d '{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}'` |
-| `POST /cdn-cgi/local/explorer/api/local/observability/clear` | Clear all captured traces and logs |
+## Use skills selectively
 
-If the routes above don't cover what you need, fetch the full OpenAPI schema (large - use only as a last resort): `GET /cdn-cgi/local/explorer/api`
+Repository skills live in `.agents/skills/`; `CLAUDE.md` and `.claude/skills` link to
+the canonical instructions and skills. Choose the skill for the actual task from
+[the skill guide](docs/development/agents.md); do not load the whole collection.
+Keep the project's design, runtime, and dependency choices when applying generic
+advice. Skills do not authorize unrelated work or remote actions.
 
-Use the Local Explorer to debug issues by inspecting storage state (KV keys, D1 rows, R2 objects, DO storage), viewing Worker bindings, and querying request traces and logs captured during the dev session.
+## Finish with evidence
 
-## Node.js Compatibility
-
-https://developers.cloudflare.com/workers/runtime-apis/nodejs/
-
-## Errors
-
-- **Error 1102** (CPU/Memory exceeded): Retrieve limits from `/workers/platform/limits/`
-- **All errors**: https://developers.cloudflare.com/workers/observability/errors/
-
-## Product Docs
-
-Retrieve API references and limits from:
-`/kv/` · `/r2/` · `/d1/` · `/durable-objects/` · `/queues/` · `/vectorize/` · `/workers-ai/` · `/agents/`
-
-## Best Practices (conditional)
-
-If the application uses Durable Objects or Workflows, refer to the relevant best practices:
-
-- Durable Objects: https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/
-- Workflows: https://developers.cloudflare.com/workflows/build/rules-of-workflows/
+Run the affected checks; use `pnpm check` for infrastructure and major changes.
+The [testing strategy](docs/testing/strategy.md) owns test scope and smoke procedures.
+Use `verification-before-completion` before claiming success. Report what changed,
+commands actually run, remaining gaps, and risks. Never invent test results,
+screenshots, CI runs, deployments, or performance claims.

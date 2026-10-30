@@ -1,0 +1,147 @@
+# Development setup
+
+## Runtime and installation
+
+Use Node **24.19.0**, the working version declared in the sole Node version file,
+`.node-version`. Select it through your preferred version manager; for example,
+`fnm use` reads this file when fnm is installed. Do not add competing version files.
+Use pnpm **11.22.0**, pinned by `package.json#packageManager`.
+If pnpm is missing, follow its [official installation guide](https://pnpm.io/installation)
+and select the pinned version. Do not create npm/Yarn lockfiles.
+
+```bash
+node --version
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the Vite URL printed in the terminal, normally
+[localhost:5173](http://localhost:5173). No Cloudflare login, secrets, or remote
+resources are required for SPEC-001 development and verification.
+
+## Editor
+
+VS Code-compatible editors should install the workspace-recommended
+`bradlc.vscode-tailwindcss` extension. Workspace settings associate CSS files with
+its Tailwind CSS language mode so v4 syntax such as `source()`, `@theme`, and
+`@custom-variant` is understood. Install the recommended extension and reload the
+editor window if these directives are flagged by the standard CSS language service.
+
+## Commands and quality gate
+
+| Command             | Behavior                                                            |
+| ------------------- | ------------------------------------------------------------------- |
+| `pnpm format`       | Apply Biome formatting to supported source/config/docs              |
+| `pnpm format:check` | Non-mutating formatting check                                       |
+| `pnpm lint`         | Non-mutating Biome lint; warnings fail                              |
+| `pnpm typecheck`    | Check frontend, Vite config, and Worker projects with `tsc -b`      |
+| `pnpm build`        | Vite production client and Worker builds, without another typecheck |
+| `pnpm check`        | Format check → lint → typecheck → build → Wrangler dry run          |
+| `pnpm cf-typegen`   | Regenerate `worker-configuration.d.ts` from Wrangler config         |
+| `pnpm preview`      | Build and start the local production preview                        |
+| `pnpm deploy`       | Real deployment; outside SPEC-001 scope                             |
+
+TypeScript build mode may update ignored incremental caches in `node_modules/.tmp`;
+it does not emit application JavaScript. All three projects retain strict checks.
+Run the full gate before a major PR. Use affected checks for routine edits as
+specified in `AGENTS.md`. `pnpm build` alone is not a typecheck or full quality gate.
+
+Build output lives in `dist/client/` and `dist/edge_event_platform/`. The Cloudflare
+plugin writes a redirected Wrangler config for the built Worker. Change source
+`wrangler.json`, never `dist/` config. Preserve existing compatibility settings
+unless a separate task justifies and verifies a change.
+
+After adding/renaming bindings, run `pnpm cf-typegen`, inspect the generated diff,
+and run `pnpm typecheck`. Do not hand-edit generated types for linting.
+No bindings were added in SPEC-001, so regeneration is not required for this task.
+
+## Biome compatibility
+
+Biome 2.6.4 is pinned and replaces ESLint. Formatting uses two spaces and LF.
+Tailwind v4 directives and comments in Wrangler/TypeScript JSON configs are
+supported explicitly. Markdown and YAML formatting are enabled. The formatter
+excludes dependencies, builds, Wrangler local state, generated Worker declarations,
+the package-manager lockfile, vendored skills, and duplicate symlink paths.
+The editor config handles plain text conventions; no second formatter is installed.
+
+The initial migration formats the existing UI collection and converts type-only
+imports. These scoped lint exceptions preserve upstream primitive contracts:
+
+| Scope / rule                                               | Reason                                                                                                                                                                                                                 |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI collection / `useSemanticElements`                      | Polymorphic/composable wrappers intentionally use ARIA roles on div/span elements; replacing them changes element/ref contracts                                                                                        |
+| Breadcrumb / `useFocusableInteractive`                     | The current-page link is explicitly disabled, not an actionable navigation target                                                                                                                                      |
+| Label / `noLabelWithoutControl`                            | The wrapper forwards children and `htmlFor`; association is supplied by its caller                                                                                                                                     |
+| Input group / `useKeyWithClickEvents`                      | Addon clicks only focus the associated input; keyboard users can already Tab to the input                                                                                                                              |
+| Code block / `noNoninteractiveTabindex`                    | Focus enables keyboard scrolling of the overflow container                                                                                                                                                             |
+| Calendar / `noComponentHookFactories`                      | Preserve the existing DayPicker component adapter rather than redesign the unused primitive during tooling migration; inline component identities may remount on rerender and must be reviewed before product adoption |
+| Chart, slider, code block, highlighter / `noArrayIndexKey` | Existing positional presentation slots have no persisted row state; reassess if interactive/reorderable state is added                                                                                                 |
+| Sidebar / `noDocumentCookie`                               | Existing non-sensitive sidebar preference uses the broadly supported cookie API, not authentication                                                                                                                    |
+
+Other recommended rules remain active, including hook dependency and security
+rules. The root element assertion is justified locally by `index.html`.
+Small migration cleanups remove redundant roles/dependencies, use stable field-error
+message keys, and render chart CSS as style text rather than injected HTML.
+Do not pass untrusted values into chart style configuration.
+These exceptions are compatibility decisions, not proof that every unused primitive
+has undergone a behavioral/accessibility audit. Review touched primitives in feature work.
+
+## Environment and secrets
+
+The current baseline requires no environment variables. `.dev.vars.example` is
+comment-only; copy it to `.dev.vars` only when future Worker code needs values.
+`.dev.vars*` and `.env*` are ignored except the safe examples.
+
+Worker secrets stay server-side. Never put secrets in `VITE_*`, which Vite embeds
+in the browser bundle. Do not commit credentials, personal account identifiers,
+local database state, or populated environment files. Real deployed secrets must
+be configured through a separately authorized Cloudflare workflow.
+
+Cloudflare recommends choosing `.dev.vars` or `.env` for local Worker secrets;
+when `.dev.vars` exists, `.env` values are not loaded into the Worker environment.
+See [local secrets](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
+Do not confuse Worker environment loading with Vite's public frontend variables.
+
+## Cloudflare work
+
+Use the Local Explorer URL advertised by the dev server to inspect local bindings,
+storage, traces, or logs when debugging. Its API prefix is
+`/cdn-cgi/local/explorer/api/`:
+
+| Relative endpoint                        | Purpose                                               |
+| ---------------------------------------- | ----------------------------------------------------- |
+| `GET local/workers`                      | Workers and bindings                                  |
+| `GET storage/kv/namespaces`              | KV namespaces                                         |
+| `GET d1/database`                        | D1 databases                                          |
+| `GET r2/buckets`                         | R2 buckets                                            |
+| `GET workers/durable_objects/namespaces` | Durable Object namespaces                             |
+| `GET workflows`                          | Workflows                                             |
+| `POST local/observability/query`         | Read-only SELECT/WITH queries over `spans` and `logs` |
+
+For example, send `{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}`
+to the query endpoint. Read log attributes through `json(attributes)`.
+`POST local/observability/clear` removes captured evidence; use it deliberately.
+Fetch the full schema at the API prefix only when the listed routes are insufficient.
+
+Do not assume Node APIs work in Workers without checking compatibility.
+Retrieve limits from the affected product's current `/platform/limits/` page.
+
+- [Workers docs](https://developers.cloudflare.com/workers/) and [docs MCP](https://docs.mcp.cloudflare.com/mcp)
+- [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/)
+- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
+- [Generated types](https://developers.cloudflare.com/workers/wrangler/commands/#types)
+- [Node.js compatibility](https://developers.cloudflare.com/workers/runtime-apis/nodejs/)
+- [Worker errors](https://developers.cloudflare.com/workers/observability/errors/) — for error 1102, also retrieve current Workers limits
+- Product references: `/kv/`, `/r2/`, `/d1/`, `/durable-objects/`, `/queues/`, `/vectorize/`, `/workers-ai/`, `/agents/` on developers.cloudflare.com
+- If introduced: [Durable Objects rules](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) and [Workflows rules](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
+- [Biome configuration](https://biomejs.dev/reference/configuration/)
+
+## Team workflow
+
+Use small feature branches and the PR template, with shared-file changes agreed
+with the lead. CI uses `.node-version`, the pinned package manager, a frozen
+lockfile, and `pnpm check`. It never deploys and needs no Cloudflare credentials.
+Check the actual GitHub Actions run for hosted verification; local checks alone
+do not establish a hosted CI result. Deployments and remote resource changes need
+separate task authorization.

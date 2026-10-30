@@ -1,6 +1,7 @@
 {
-	"files.associations": {
-		"wrangler.json": "jsonc"
-	},
-	"js/ts.tsdk.path": "node_modules/typescript/lib"
+  "files.associations": {
+    "wrangler.json": "jsonc",
+    "*.css": "tailwindcss"
+  },
+  "js/ts.tsdk.path": "node_modules/typescript/lib"
 }

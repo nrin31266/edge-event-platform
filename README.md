@@ -1,90 +1,42 @@
-# React + Vite + Hono + Cloudflare Workers
+# Edge Event Platform
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/templates/tree/main/vite-react-template)
+A four-person university project for event registration, QR check-in, and
+attendance analytics, built with Cloudflare Workers, Hono, React, and Vite.
 
-This template provides a minimal setup for building a React application with TypeScript and Vite, designed to run on Cloudflare Workers. It features hot module replacement, ESLint integration, and the flexibility of Workers deployments.
+Academic topic: **Development and Deployment of an Edge-Serverless Event
+Registration, QR Code Check-in, and Attendance Analytics System using Cloudflare
+Workers and D1**. Reports and slides are managed outside this repository.
 
-![React + TypeScript + Vite + Cloudflare Workers](https://imagedelivery.net/wSMYJvS3Xw-n339CbDyDIA/fc7b4b62-442b-4769-641b-ad4422d74300/public)
+## Current stage
 
-<!-- dash-content-start -->
+Repository foundation: a themed frontend, a working Worker connection check,
+quality tooling, and a verification-only CI workflow for pushes to `main` and PRs.
+The application features are still planned; see [product scope](docs/product/requirements.md)
+and [implemented architecture](docs/architecture/overview.md#implemented-foundation).
 
-🚀 Supercharge your web development with this powerful stack:
+## Get started
 
-- [**React**](https://react.dev/) - A modern UI library for building interactive interfaces
-- [**Vite**](https://vite.dev/) - Lightning-fast build tooling and development server
-- [**Hono**](https://hono.dev/) - Ultralight, modern backend framework
-- [**Cloudflare Workers**](https://developers.cloudflare.com/workers/) - Edge computing platform for global deployment
-
-### ✨ Key Features
-
-- 🔥 Hot Module Replacement (HMR) for rapid development
-- 📦 TypeScript support out of the box
-- 🛠️ ESLint configuration included
-- ⚡ Zero-config deployment to Cloudflare's global network
-- 🎯 API routes with Hono's elegant routing
-- 🔄 Full-stack development setup
-- 🔎 Built-in Observability to monitor your Worker
-
-Get started in minutes with local development or deploy directly via the Cloudflare dashboard. Perfect for building modern, performant web applications at the edge.
-
-<!-- dash-content-end -->
-
-## Getting Started
-
-To start a new project with this template, run:
+Use the Node version in [.node-version](.node-version) and pnpm version in
+[package.json](package.json). No Cloudflare credentials are needed locally.
 
 ```bash
-npm create cloudflare@latest -- --template=cloudflare/templates/vite-react-template
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-A live deployment of this template is available at:
-[https://react-vite-template.templates.workers.dev](https://react-vite-template.templates.workers.dev)
-
-## Development
-
-Install dependencies:
+Open the URL printed by Vite. “Check Worker” verifies the frontend-to-Worker
+connection. Before submitting a major change, run:
 
 ```bash
-npm install
+pnpm check
 ```
 
-Start the development server with:
+## Find the right guide
 
-```bash
-npm run dev
-```
+- [Development setup](docs/development/setup.md): local environment, commands, and team workflow.
+- [Documentation map](docs/README.md): where each kind of project information belongs.
+- [Agent instructions](AGENTS.md): the working contract for coding agents.
 
-Your application will be available at [http://localhost:5173](http://localhost:5173).
-
-## Production
-
-Build your project for production:
-
-```bash
-npm run build
-```
-
-Preview your build locally:
-
-```bash
-npm run preview
-```
-
-Deploy your project to Cloudflare Workers:
-
-```bash
-npm run build && npm run deploy
-```
-
-Monitor your workers:
-
-```bash
-npx wrangler tail
-```
-
-## Additional Resources
-
-- [Cloudflare Workers Documentation](https://developers.cloudflare.com/workers/)
-- [Vite Documentation](https://vitejs.dev/guide/)
-- [React Documentation](https://reactjs.org/)
-- [Hono Documentation](https://hono.dev/)
+Code lives in `src/react-app/` and `src/worker/`; local UI primitives live in
+`src/react-app/components/ui/`. Dependency versions, commands, and CI behavior
+are defined by their configuration files, linked from the documentation map.
