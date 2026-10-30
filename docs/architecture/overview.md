@@ -3,9 +3,15 @@
 ## Implemented foundation
 
 ```text
-Browser → React frontend / Vite-built static assets
-        → same-origin GET /api/ → Cloudflare Worker / Hono
+Browser: React client / Vite-built static assets
+          ↓ same-origin GET /api/
+Cloudflare Workers runtime: Hono handler (verified locally)
 ```
+
+React is the client application running in the browser; Vite supplies its build
+and development tooling. Hono executes inside Cloudflare Workers, the serverless
+compute platform targeted by this application. The current foundation runs and
+verifies that Worker locally; it has not been deployed to Cloudflare's edge.
 
 `src/react-app/main.tsx` mounts the minimal project shell. Its shadcn Badge, Card,
 and Button exercise the installed design foundation without fake business data.
@@ -47,17 +53,28 @@ utilities. Update this source scope if actual frontend templates move outside it
 ```text
 Attendee / Staff / Admin
           ↓
-React + Vite frontend
+React client (built with Vite)
           ↓
-Cloudflare Worker + Hono
-          ↓
-Cloudflare D1 through Drizzle
+Cloudflare Workers: Hono modular monolith / serverless compute
+          ↓ D1 resource binding; Drizzle for SQL access
+Cloudflare D1: managed serverless SQL database
 ```
 
 The intended style is a **modular monolith deployed on Cloudflare Workers**:
 one deployment boundary, straightforward team integration, and domain separation
 without distributed-system overhead. It is a direction, not a claim that domain
 boundaries already exist in code.
+
+D1 is the planned managed serverless SQL database. The Worker will access it
+through a Cloudflare D1 binding; the browser will call Worker APIs rather than
+connect directly to the database. No D1 resource, binding, or Drizzle integration
+is configured yet.
+
+Worker execution at Cloudflare's edge does **not** imply that every D1 operation
+executes at the same edge location. Compute placement and database data location
+are separate considerations; database access can add network latency. Record the
+actual database placement and query behavior during later evaluation. See
+[Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
 Future modules may cover auth, events, registrations, tickets, check-in, and
 analytics. Introduce directories only when implementing real functionality.
@@ -73,3 +90,5 @@ See [ADR 0001](decisions/0001-foundation-stack.md) for accepted choices and
 [testing strategy](../testing/strategy.md) for verification. Keep ADRs focused on
 real decisions. Preserve actual PR, CI, test, migration, and measurement evidence
 as it becomes available; do not infer performance from the platform choice.
+The canonical course concepts, evaluation plan, and trade-offs are in
+[Cloud Computing Alignment](cloud-computing.md).

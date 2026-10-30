@@ -1,7 +1,7 @@
 # Edge Event Platform
 
-A four-person university project for event registration, QR check-in, and
-attendance analytics.
+A four-person Cloud Computing course project for studying edge/serverless
+architecture through event registration, QR check-in, and attendance analytics.
 
 Academic topic: **Development and Deployment of an Edge-Serverless Event
 Registration, QR Code Check-in, and Attendance Analytics System using Cloudflare
@@ -16,6 +16,17 @@ Workers and D1**. Reports and slides are managed outside this repository.
 
 See [product scope](docs/product/requirements.md) and
 [implemented architecture](docs/architecture/overview.md#implemented-foundation).
+
+## Cloud Computing Focus
+
+The project is intended to demonstrate and evaluate serverless computing with
+Cloudflare Workers and edge execution. The current foundation provides a locally
+verified Worker, deployment dry runs, observability configuration, and verification CI.
+Managed serverless SQL with D1, Worker resource bindings, cloud-native deployment,
+hosted observability, CI/CD delivery, and cloud security/secrets evaluation remain
+planned, alongside scalability, cost-model, and architecture trade-off analysis.
+See [Cloud Computing Alignment](docs/architecture/cloud-computing.md) for the course
+concepts and evidence plan.
 
 ## Technology stack
 

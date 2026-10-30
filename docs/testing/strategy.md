@@ -59,6 +59,19 @@ server-side authorization, registration uniqueness, ticket validation, and atomi
 duplicate prevention. Test concurrent check-in attempts and failure behavior when
 those features exist. Avoid assuming a plain Node test proves Workers compatibility.
 
+## Cloud Evaluation (planned)
+
+Extend evaluation as the corresponding cloud features are implemented:
+
+- Worker API behavior and D1 integration, including failure and error responses.
+- Latency measurements with the workload, environment, and measurement method recorded.
+- Relevant concurrency behavior, including duplicate check-in when that feature exists.
+- Deployment verification and observability evidence from authorized hosted runs.
+
+The current local connectivity smoke check does not establish these cloud results.
+See [Cloud Computing Alignment](../architecture/cloud-computing.md#planned-cloud-evaluation)
+for evaluation scope and evidence requirements.
+
 ## Planned end-to-end tests
 
 Introduce Playwright with real product flows:
