@@ -1,3 +1,0 @@
-# No Worker environment variables or secrets are required for SPEC-001.
-# Copy to .dev.vars only when a future feature needs local Worker values.
-# Never put secrets in VITE_* variables; they are exposed to the browser.

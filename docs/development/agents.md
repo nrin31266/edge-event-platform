@@ -70,5 +70,5 @@ replace the entire pack, duplicate Claude copies, or infer installation from a n
 mentioned in a document.
 
 See [official skill discovery guidance](https://learn.chatgpt.com/docs/build-skills)
-for client behavior. Skills unrelated to this application's stack, such as Lyreo's
-Spring Boot, FastAPI, Expo, and React Native skills, are intentionally excluded.
+for client behavior. Skills unrelated to this application's stack are intentionally
+excluded.

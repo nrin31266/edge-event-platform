@@ -2,7 +2,7 @@
 
 ## Current state
 
-SPEC-001 supplies Biome formatting/lint, strict TypeScript checks, Vite builds for
+The current foundation provides Biome formatting/lint, strict TypeScript checks, Vite builds for
 client and Worker, and Wrangler deployment packaging with `--dry-run`.
 The GitHub workflow installs from the frozen lockfile and runs the same `pnpm check`.
 It contains no deployment step or Cloudflare production credentials.

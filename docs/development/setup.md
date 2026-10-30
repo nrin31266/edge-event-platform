@@ -12,13 +12,27 @@ and select the pinned version. Do not create npm/Yarn lockfiles.
 ```bash
 node --version
 pnpm --version
+```
+
+Expect `v24.19.0` and `11.22.0`. Accept the project lead's GitHub collaborator
+invitation before cloning this private repository. GitHub access is separate from
+Cloudflare access.
+
+```bash
+git clone https://github.com/nrin31266/edge-event-platform.git
+cd edge-event-platform
 pnpm install --frozen-lockfile
+pnpm check
 pnpm dev
 ```
 
 Open the Vite URL printed in the terminal, normally
 [localhost:5173](http://localhost:5173). No Cloudflare login, secrets, or remote
-resources are required for SPEC-001 development and verification.
+resources are required for local development and verification of the current foundation.
+Select “Check Worker” in the shell; expect “Worker connected”. The browser fetches
+`GET /api/` and verifies `{"name":"Cloudflare"}`. On failure, it displays “Worker
+connection failed”; check the dev terminal and browser console. See the
+[smoke procedure](../testing/strategy.md#local-browser-smoke-procedure) for details.
 
 ## Editor
 
@@ -40,7 +54,7 @@ editor window if these directives are flagged by the standard CSS language servi
 | `pnpm check`        | Format check → lint → typecheck → build → Wrangler dry run          |
 | `pnpm cf-typegen`   | Regenerate `worker-configuration.d.ts` from Wrangler config         |
 | `pnpm preview`      | Build and start the local production preview                        |
-| `pnpm deploy`       | Real deployment; outside SPEC-001 scope                             |
+| `pnpm deploy`       | Real deployment; outside the current foundation workflow            |
 
 TypeScript build mode may update ignored incremental caches in `node_modules/.tmp`;
 it does not emit application JavaScript. All three projects retain strict checks.
@@ -54,7 +68,7 @@ unless a separate task justifies and verifies a change.
 
 After adding/renaming bindings, run `pnpm cf-typegen`, inspect the generated diff,
 and run `pnpm typecheck`. Do not hand-edit generated types for linting.
-No bindings were added in SPEC-001, so regeneration is not required for this task.
+The current foundation declares no application bindings.
 
 ## Biome compatibility
 
@@ -89,9 +103,12 @@ has undergone a behavioral/accessibility audit. Review touched primitives in fea
 
 ## Environment and secrets
 
-The current baseline requires no environment variables. `.dev.vars.example` is
-comment-only; copy it to `.dev.vars` only when future Worker code needs values.
-`.dev.vars*` and `.env*` are ignored except the safe examples.
+The current foundation uses no environment variables or local secrets. Do not
+create `.env`, `.dev.vars`, or empty example files for onboarding.
+
+When a future task introduces real Worker secrets, use an ignored local `.dev.vars`
+file and add a safe `.dev.vars.example` containing only the required names and
+harmless placeholders. `.dev.vars*` and `.env*` are ignored except safe examples.
 
 Worker secrets stay server-side. Never put secrets in `VITE_*`, which Vite embeds
 in the browser bundle. Do not commit credentials, personal account identifiers,
@@ -104,6 +121,13 @@ See [local secrets](https://developers.cloudflare.com/workers/configuration/secr
 Do not confuse Worker environment loading with Vite's public frontend variables.
 
 ## Cloudflare work
+
+Local development and `pnpm check` use the local Workers runtime and deployment
+dry run. Contributors do not need a Cloudflare account or production resources
+for these commands. Cloudflare login/account permissions are needed only when an
+explicit task uses remote resources, staging, or deployment. The project lead
+will coordinate shared access then; do not provision personal resources during
+onboarding. `pnpm deploy` is a real remote operation, not an onboarding step.
 
 Use the Local Explorer URL advertised by the dev server to inspect local bindings,
 storage, traces, or logs when debugging. Its API prefix is
@@ -139,9 +163,28 @@ Retrieve limits from the affected product's current `/platform/limits/` page.
 
 ## Team workflow
 
-Use small feature branches and the PR template, with shared-file changes agreed
-with the lead. CI uses `.node-version`, the pinned package manager, a frozen
-lockfile, and `pnpm check`. It never deploys and needs no Cloudflare credentials.
+1. Start with a clean working tree. Run `git switch main`, then
+   `git pull --ff-only origin main` to update it.
+2. Create a task branch, for example `git switch -c docs/contributor-notes`.
+   Use a short descriptive name; `feat/`, `fix/`, `chore/`, and `docs/` are useful prefixes.
+3. Make scoped changes, stage the intended files, and commit them. Coordinate
+   shared-file changes with the lead.
+4. Run relevant checks during development and `pnpm check` before opening the PR.
+5. Push the task branch with `git push -u origin HEAD`.
+6. Open a pull request against `main` using the
+   [PR template](../../.github/pull_request_template.md). Include the purpose,
+   verification results, and any documentation impact.
+7. Request review from the lead or a teammate and address their feedback.
+8. Merge only after CI passes and the review is approved. Keep changes to `main`
+   in reviewed PRs.
+
+Each developer owns and understands their modules. AI agents assist implementation
+and must follow [AGENTS.md](../../AGENTS.md); their code still needs human review
+and verification. A task is not complete merely because an agent says it is.
+See [agent tooling](agents.md) for the existing skills and usage guidance.
+
+CI uses `.node-version`, the pinned package manager, a frozen lockfile, and
+`pnpm check`. It never deploys and needs no Cloudflare credentials.
 Check the actual GitHub Actions run for hosted verification; local checks alone
 do not establish a hosted CI result. Deployments and remote resource changes need
 separate task authorization.
