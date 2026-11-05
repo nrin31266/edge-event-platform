@@ -169,11 +169,14 @@ pnpm exec wrangler d1 migrations apply edge-event-platform-staging --config wran
 
 Prepare an ignored `.env.staging.secrets.json` deployment file. For a new Worker,
 include staging-specific `BETTER_AUTH_SECRET`, `BREVO_API_KEY`, and
-`INITIAL_ADMIN_BOOTSTRAP_TOKEN`. Also include the verified `BREVO_FROM_EMAIL` to
-override the empty sender default. For an existing Worker, include only the
-settings being changed: omitted remote secrets are preserved. Keep existing auth
-and bootstrap secrets when only updating email configuration. Never print or
-commit the populated file.
+`INITIAL_ADMIN_BOOTSTRAP_TOKEN`. **Every deployment file, including repeat
+releases, must include the verified `BREVO_FROM_EMAIL`** to override the empty
+sender in staging `vars`. Omitting it leaves that empty binding in the deployment;
+continuing Wrangler's secret-replacement warning would replace the remote sender
+and break email delivery. For an existing Worker, other unchanged secrets can be
+omitted: remote secrets without a same-name configured variable are preserved.
+Keep existing auth and bootstrap secrets when only updating email configuration.
+Never print or commit the populated file.
 
 ```bash
 CLOUDFLARE_ENV=staging pnpm build

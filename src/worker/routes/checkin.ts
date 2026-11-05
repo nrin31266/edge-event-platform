@@ -183,7 +183,9 @@ checkinRoutes.post(
     return apiError(
       c,
       400,
-      "BAD_REQUEST",
+      existingTicket.status === "cancelled"
+        ? "TICKET_CANCELLED"
+        : "EVENT_NOT_OPEN",
       existingTicket.status === "cancelled"
         ? "Vé này đã bị hủy từ trước"
         : "Sự kiện hiện không ở trạng thái mở tiếp đón",

@@ -134,6 +134,65 @@ describe("ticket claim", () => {
 });
 
 describe("check-in", () => {
+  it.each([
+    {
+      eventStatus: "published",
+      ticketStatus: "cancelled",
+      code: "TICKET_CANCELLED",
+    },
+    { eventStatus: "draft", ticketStatus: "confirmed", code: "EVENT_NOT_OPEN" },
+    {
+      eventStatus: "cancelled",
+      ticketStatus: "confirmed",
+      code: "EVENT_NOT_OPEN",
+    },
+    {
+      eventStatus: "completed",
+      ticketStatus: "confirmed",
+      code: "EVENT_NOT_OPEN",
+    },
+  ])(
+    "returns $code for a $ticketStatus ticket at a $eventStatus event",
+    async ({ eventStatus, ticketStatus, code }) => {
+      const ticket = await seedTicketFixture();
+      const staffToken = await seedStaffSession();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE events SET status = ? WHERE id = ?").bind(
+          eventStatus,
+          ticket.eventId,
+        ),
+        env.DB.prepare("UPDATE registrations SET status = ? WHERE id = ?").bind(
+          ticketStatus,
+          ticket.registrationId,
+        ),
+      ]);
+
+      const response = await exports.default.fetch(
+        "https://example.test/api/check-in",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${staffToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            eventId: ticket.eventId,
+            rawToken: ticket.rawToken,
+          }),
+        },
+      );
+
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+      const registration = await env.DB.prepare(
+        "SELECT status FROM registrations WHERE id = ?",
+      )
+        .bind(ticket.registrationId)
+        .first<{ status: string }>();
+      expect(registration).toEqual({ status: ticketStatus });
+    },
+  );
+
   it("records a successful scan then rejects and logs a repeat scan", async () => {
     const ticket = await seedTicketFixture();
     const staffToken = await seedStaffSession();
