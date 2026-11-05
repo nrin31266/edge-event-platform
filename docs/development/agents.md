@@ -18,6 +18,7 @@ them, restart its session. No global skill installation is needed for this repo.
 | Design a new screen or reshape a UI            | `frontend-design`                | Layout, hierarchy, and interaction within the existing theme                                 |
 | Implement or refactor React behavior           | `vercel-react-best-practices`    | Relevant React/client rules; Next.js and RSC-specific advice does not apply to this Vite app |
 | Review usability, accessibility, or UI quality | `web-design-guidelines`          | Review affected screens; fetch its current official guidelines when invoked                  |
+| Review or re-review a pull request             | `pr-review`                      | Full Lyreo workflow; project context lives in `references/project-profile.md`                 |
 | Compose, debug, or modify shadcn components    | `shadcn`                         | Use the correct Base UI APIs and existing local primitives                                   |
 | Write/review Workers code                      | `workers-best-practices`         | Runtime compatibility, bindings, lifecycle, and security                                     |
 | Use/configure Wrangler                         | `wrangler`                       | Installed CLI/config behavior and local/remote targets                                       |
