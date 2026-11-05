@@ -7,9 +7,14 @@ client and Worker, and Wrangler deployment packaging with `--dry-run`.
 The GitHub workflow installs from the frozen lockfile and runs the same `pnpm check`.
 It contains no deployment step or Cloudflare production credentials.
 
-There is no project unit, integration, or E2E test suite yet. Vitest and Playwright
-are planned, not installed as project dependencies. A one-time browser smoke check
-is runtime evidence, not an automated regression suite or a production test.
+Worker/D1 integration tests cover authentication, event visibility and pagination,
+registration atomicity, ticket claims, check-in, and cancellation. They run through
+`pnpm check` in GitHub Actions. Playwright E2E testing remains planned.
+
+Unit tests cover registration input normalization and confirmation-email safety.
+The Node tooling test checks the local D1 reset helper using temporary directories.
+There is no automated E2E suite yet. A one-time browser smoke check is runtime
+evidence, not an automated regression suite or a production test.
 A successful local command does not establish a hosted CI run.
 
 ## Verification interface
@@ -46,18 +51,66 @@ manual browser verification. Do not infer rendered styling from a successful bui
 Record actual output and limitations in the PR or handoff. Do not fabricate test
 counts, screenshots, throughput, or security claims.
 
-## Planned unit tests
+## Unit tests
 
-Introduce Vitest when business logic or non-trivial utilities are implemented.
-Cover deterministic rules, input validation boundaries, ticket parsing/integrity,
-and analytics calculations. Use small tests that detect actual regressions.
+Vitest runs `test/unit/` together with Worker integration tests. Current tests cover
+trim-before-validation and email HTML escaping/safe error handling. Extend these
+with focused tests as deterministic rules and analytics calculations grow.
+Email regressions also verify the Brevo request and `messageId` response, reject
+malformed success responses or a missing live sender, and confirm simulation
+does not call the network. The registration integration test uses test-only
+credentials and a mocked Brevo response; these checks do not prove real delivery.
 
-## Planned integration tests
+## Integration tests
 
-Exercise Hono routes in a compatible Workers runtime, future D1 queries/migrations,
-server-side authorization, registration uniqueness, ticket validation, and atomic
-duplicate prevention. Test concurrent check-in attempts and failure behavior when
-those features exist. Avoid assuming a plain Node test proves Workers compatibility.
+The Cloudflare Vitest plugin applies migrations to isolated local D1 test databases
+and exercises the Hono Worker. Tests cover event visibility, registration capacity
+under concurrent requests, duplicate active emails, cancellation concurrency,
+ticket claims, staff authentication, terminal event guards, and rollback when a
+success audit log cannot be written. They also check OpenAPI path parameters and
+the registration/ticket response contracts. Run them through `pnpm test:integration`
+or the full gate. Avoid assuming a plain Node test proves Workers compatibility.
+
+Event-update regressions pause the real D1 write while a competing request
+commits, then verify stale publish conflicts for both terminal states and correct
+time-constraint handling. Bootstrap fault injection verifies failed promotion
+removes the new user/credentials and permits retry. OpenAPI checks cover functional
+tags, bootstrap header security, admin list queries, and creation status codes.
+Email and analytics tests use a fixed UTC timestamp to verify Vietnam time output.
+
+API contract tests check direct resource/list responses, cancellation `204` with
+an empty body, compact error codes/details, malformed JSON, auth guards, API 404,
+and safe unexpected failures. Fault injection distinguishes real duplicate email/
+slug constraints from unrelated DB failures. Both demo scripts consume the same
+direct responses; Better Auth retains its native response/cookie/header behavior.
+
+The local-seed test alone applies the development fixture to an isolated D1
+database. It verifies both demo passwords through real Better Auth sign-in, role
+checks, session invalidation and reseeding without destroying edited events,
+registrations or counters. The shared migration setup does not seed accounts, so
+bootstrap tests still start without an admin. No local/remote user database is reset.
+
+For a local Swagger smoke check, open `/api/docs` and confirm nine expanded groups
+with operation details collapsed,
+no `default` group, filtering by group name/path, and working expand/collapse controls.
+In **Authorize**, use a dummy bootstrap credential and verify a bootstrap request
+sends `X-Bootstrap-Token` and receives `403`; never capture real credentials in
+screenshots or request logs. Verify the admin list query inputs and `201` creation
+responses are visible. This checks explorer behavior without creating a local admin.
+
+For a seeded, isolated local DB, also exercise Swagger sign-in with the public demo
+credentials, Authorize with the returned bearer token, and verify admin list access
+versus staff `403 FORBIDDEN`. Remove only the test browser's local cookies to check
+bearer authentication independently. Register a ticket, check it in as staff,
+verify duplicate scan `409 TICKET_ALREADY_USED`, and cancel a separate confirmed
+ticket with empty `204`. Try malformed JSON and invalid fields to verify error
+codes/details render; sign out and confirm `get-session` is `200 null`. Keep real
+tokens out of screenshots/logs. Use simulated email and temporary persistence,
+not the contributor's existing DB. This remains a manual smoke procedure.
+
+OpenAPI regression tests require JSON schemas for request bodies and every JSON
+success/error response, generated request constraints, native auth errors, and the
+correct session cookie name for HTTP/HTTPS auth environments.
 
 ## Cloud Evaluation (planned)
 
@@ -82,7 +135,8 @@ Admin creates event → attendee registers → QR ticket generated
 → analytics reflects attendance
 ```
 
-This flow is planned and cannot be tested yet. Include negative authorization,
+The backend is available; the corresponding product UI and automated browser flow
+remain planned. Include negative authorization,
 invalid tickets, mobile interactions, and accessibility for implemented workflows.
 Keep test data isolated from remote/production resources.
 

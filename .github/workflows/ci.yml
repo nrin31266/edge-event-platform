@@ -26,5 +26,5 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Verify foundation
+      - name: Verify quality gate and integration tests
         run: pnpm check

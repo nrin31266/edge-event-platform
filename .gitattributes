@@ -1,0 +1,12 @@
+# Keep repository text files in LF checkout form on every platform.
+* text=auto eol=lf
+
+# Binary assets must not undergo text normalization.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

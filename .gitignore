@@ -16,6 +16,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+.playwright-mcp/
 
 # Logs and temporary editor/merge files
 *.log
@@ -29,3 +30,4 @@ test-results/
 *.REMOTE.*
 .DS_Store
 Thumbs.db
+dev.vars

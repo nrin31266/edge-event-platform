@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1793715882221,
+      "tag": "0000_milky_tyger_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1793825107917,
+      "tag": "0001_closed_thunderbolt",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1793826987894,
+      "tag": "0002_kind_human_cannonball",
+      "breakpoints": true
+    }
+  ]
+}

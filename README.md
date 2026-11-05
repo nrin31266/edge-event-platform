@@ -9,10 +9,11 @@ Workers and D1**. Reports and slides are managed outside this repository.
 
 ## Implementation status
 
-| Status          | Scope                                                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| READY           | Themed React frontend, Hono Worker connection check, quality tooling, and verification-only CI for `main` and PRs                  |
-| NOT IMPLEMENTED | D1/Drizzle integration, authentication, event management, registration, QR tickets, check-in, analytics, and production deployment |
+| Status         | Scope                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IMPLEMENTED    | Worker APIs, D1/Drizzle schema and migrations, staff/admin auth, events, registration/cancellation, opaque ticket claims, check-in audit logs, analytics queries, Swagger, and verification CI |
+| UI FOUNDATION  | Themed React shell and Worker connection check; registration, ticket/QR, scanner, admin, and dashboard screens remain planned                                                                  |
+| NEEDS EVIDENCE | Hosted deployment verification, observability results, and cloud performance/cost evaluation                                                                                                   |
 
 See [product scope](docs/product/requirements.md) and
 [implemented architecture](docs/architecture/overview.md#implemented-foundation).
@@ -20,11 +21,10 @@ See [product scope](docs/product/requirements.md) and
 ## Cloud Computing Focus
 
 The project is intended to demonstrate and evaluate serverless computing with
-Cloudflare Workers and edge execution. The current foundation provides a locally
-verified Worker, deployment dry runs, observability configuration, and verification CI.
-Managed serverless SQL with D1, Worker resource bindings, cloud-native deployment,
-hosted observability, CI/CD delivery, and cloud security/secrets evaluation remain
-planned, alongside scalability, cost-model, and architecture trade-off analysis.
+Cloudflare Workers, D1, and resource bindings. Local Worker/D1 tests, deployment dry
+runs, observability configuration, and verification CI are implemented. Hosted
+deployment evidence, cloud latency, cost-model, and architecture trade-off analysis
+remain separate evaluation work.
 See [Cloud Computing Alignment](docs/architecture/cloud-computing.md) for the course
 concepts and evidence plan.
 
@@ -33,6 +33,7 @@ concepts and evidence plan.
 | Area          | Technology                                               |
 | ------------- | -------------------------------------------------------- |
 | Runtime / API | Cloudflare Workers / Hono                                |
+| Data / auth   | Cloudflare D1, Drizzle ORM, Better Auth, Zod             |
 | Frontend      | React 19, TypeScript, Vite 7                             |
 | UI            | Tailwind CSS v4 and local shadcn/ui components           |
 | Tooling       | pnpm, Biome, TypeScript strict, GitHub Actions, Wrangler |
@@ -57,13 +58,19 @@ cloning this private repository.
 git clone https://github.com/nrin31266/edge-event-platform.git
 cd edge-event-platform
 pnpm install --frozen-lockfile
+cp .dev.vars.example .dev.vars
 pnpm check
+pnpm db:migrate:local
+pnpm db:seed:local
 pnpm dev
 ```
 
 Open the URL printed by Vite and select “Check Worker”; expect “Worker connected”.
-No local environment files, secrets, or Cloudflare login are required. The lead
-will coordinate Cloudflare access when a task needs remote resources or deployment.
+Follow [local environment setup](docs/development/setup.md#environment-and-secrets)
+for safe local values. `/api/docs` serves Swagger UI. Cloudflare login is not
+required for local verification; the lead coordinates authorized remote operations.
+See [local demo accounts](docs/development/setup.md#local-demo-accounts) for admin/staff
+credentials, sign-in, Swagger authorization and seed/reset behavior.
 
 Start with the [documentation map](docs/README.md), follow the
 [development setup](docs/development/setup.md), and use [AGENTS.md](AGENTS.md) when
@@ -71,11 +78,11 @@ working with coding agents.
 
 ## Useful commands
 
-| Command       | Purpose                                                                         |
-| ------------- | ------------------------------------------------------------------------------- |
-| `pnpm build`  | Build the frontend and Worker                                                   |
-| `pnpm format` | Apply project formatting                                                        |
-| `pnpm check`  | Check formatting, lint, types, builds, and Wrangler packaging without deploying |
+| Command       | Purpose                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `pnpm build`  | Build the frontend and Worker                                                          |
+| `pnpm format` | Apply project formatting                                                               |
+| `pnpm check`  | Check formatting, lint, types, tests, builds, and Wrangler packaging without deploying |
 
 The full command reference is in [development setup](docs/development/setup.md#commands-and-quality-gate).
 
