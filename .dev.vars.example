@@ -1,0 +1,10 @@
+# ========================================================
+# Cloudflare Worker Local Environment Secrets
+# ========================================================
+# Sao chép file này thành '.dev.vars' và điền API Key thật:
+# cp .dev.vars.example .dev.vars
+#
+
+# 1. API Key từ dịch vụ gửi email Resend (https://resend.com/api-keys)
+BETTER_AUTH_SECRET="replace-with-a-local-secret-of-at-least-32-characters"
+RESEND_API_KEY="re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
