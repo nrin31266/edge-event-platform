@@ -1,3 +1,4 @@
+import { apiError, parseJson } from "../utils/http";
 import { Hono, type Context } from "hono";
 import { eq } from "drizzle-orm";
 import { getDb, events } from "../db";
@@ -11,14 +12,11 @@ import {
   sha256Hex,
 } from "../utils/crypto";
 import { sendTicketConfirmationEmail } from "../services/email";
+import { databaseErrorMessage } from "../utils/database-error";
 import type { RegistrationData } from "../../shared/types/api";
 
 type RegistrationEnv = {
-  Bindings: Env & {
-    RESEND_API_KEY?: string;
-    APP_URL?: string;
-    RESEND_FROM_EMAIL?: string;
-  };
+  Bindings: Env;
 };
 
 export const registrationRoutes = new Hono<RegistrationEnv>();
@@ -35,39 +33,27 @@ async function registrationUnavailableResponse(
     .limit(1);
 
   if (eventRow.length === 0) {
-    return c.json({ success: false, error: "Sự kiện không tồn tại" }, 404);
+    return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
   }
 
   const event = eventRow[0];
   if (event.status !== "published") {
-    return c.json(
-      { success: false, error: "Sự kiện chưa mở đăng ký hoặc đã kết thúc" },
+    return apiError(
+      c,
       400,
+      "EVENT_NOT_OPEN",
+      "Sự kiện chưa mở đăng ký hoặc đã kết thúc",
     );
   }
 
-  return c.json({ success: false, error: "Sự kiện đã hết chỗ đăng ký" }, 409);
+  return apiError(c, 409, "EVENT_FULL", "Sự kiện đã hết chỗ đăng ký");
 }
 
 // [PUBLIC] POST /api/events/:id/register
 registrationRoutes.post("/:id/register", async (c) => {
   const eventId = c.req.param("id");
   const db = getDb(c.env.DB);
-  const body = await c.req.json().catch(() => null);
-  const parseResult = registerEventSchema.safeParse(body);
-
-  if (!parseResult.success) {
-    return c.json(
-      {
-        success: false,
-        error: "Thông tin đăng ký không hợp lệ",
-        details: parseResult.error.format(),
-      },
-      400,
-    );
-  }
-
-  const data = parseResult.data;
+  const data = await parseJson(c, registerEventSchema);
   const now = Date.now();
   const rawToken = generateRawToken();
   const qrTokenHash = await sha256Hex(rawToken);
@@ -116,35 +102,24 @@ registrationRoutes.post("/:id/register", async (c) => {
       return registrationUnavailableResponse(db, eventId, c);
     }
   } catch (error: unknown) {
-    const errorMessage = [
-      error instanceof Error ? error.message : String(error),
-      error && typeof error === "object" && "cause" in error
-        ? String((error as { cause: unknown }).cause)
-        : "",
-    ]
-      .join(" ")
-      .toUpperCase();
+    const errorMessage = databaseErrorMessage(error);
 
     if (
-      errorMessage.includes("UNIQUE") ||
-      errorMessage.includes("CONSTRAINT") ||
-      errorMessage.includes("IDX_REGISTRATIONS_ACTIVE_EMAIL")
+      errorMessage.includes(
+        "UNIQUE constraint failed: registrations.event_id, registrations.attendee_email",
+      ) ||
+      errorMessage.includes("idx_registrations_active_email")
     ) {
-      return c.json(
-        {
-          success: false,
-          error:
-            "Email này đã có vé xác nhận tham gia sự kiện. Mỗi email chỉ được giữ 1 vé hợp lệ.",
-        },
+      return apiError(
+        c,
         409,
+        "REGISTRATION_EXISTS",
+        "Email này đã có vé xác nhận tham gia sự kiện. Mỗi email chỉ được giữ 1 vé hợp lệ.",
       );
     }
 
     console.error(JSON.stringify({ event: "registration_transaction_failed" }));
-    return c.json(
-      { success: false, error: "Không thể khởi tạo vé lúc này" },
-      500,
-    );
+    return apiError(c, 500, "INTERNAL_ERROR", "Không thể khởi tạo vé lúc này");
   }
 
   const eventInfo = await db
@@ -166,25 +141,21 @@ registrationRoutes.post("/:id/register", async (c) => {
       claimUrl,
       startTime,
     },
-    c.env.RESEND_API_KEY,
-    c.env.RESEND_FROM_EMAIL,
+    c.env.BREVO_API_KEY,
+    c.env.BREVO_FROM_EMAIL,
   );
 
   return c.json(
     {
-      success: true,
-      message: "Đăng ký sự kiện thành công",
-      data: {
-        registrationId,
-        ticketCode,
-        rawToken,
-        claimUrl,
-        attendeeName: data.attendeeName,
-        attendeeEmail: data.attendeeEmail,
-        eventTitle,
-        startTime,
-      } satisfies RegistrationData,
-    },
+      registrationId,
+      ticketCode,
+      rawToken,
+      claimUrl,
+      attendeeName: data.attendeeName,
+      attendeeEmail: data.attendeeEmail,
+      eventTitle,
+      startTime,
+    } satisfies RegistrationData,
     201,
   );
 });
@@ -192,21 +163,9 @@ registrationRoutes.post("/:id/register", async (c) => {
 // [PUBLIC] POST /api/events/:id/cancel-registration
 registrationRoutes.post("/:id/cancel-registration", async (c) => {
   const eventId = c.req.param("id");
-  const body = await c.req.json().catch(() => null);
-  const parseResult = cancelRegistrationSchema.safeParse(body);
+  const parseResult = await parseJson(c, cancelRegistrationSchema);
 
-  if (!parseResult.success) {
-    return c.json(
-      {
-        success: false,
-        error: "Thông tin hủy đăng ký không hợp lệ",
-        details: parseResult.error.format(),
-      },
-      400,
-    );
-  }
-
-  const { attendeeEmail, ticketCode } = parseResult.data;
+  const { attendeeEmail, ticketCode } = parseResult;
   const now = Date.now();
 
   try {
@@ -238,24 +197,19 @@ registrationRoutes.post("/:id/cancel-registration", async (c) => {
     ]);
 
     if (releaseResult.meta.changes === 1 && cancelResult.meta.changes === 1) {
-      return c.json({
-        success: true,
-        message: "Hủy vé thành công. Chỗ trống đã được hoàn trả cho sự kiện.",
-      });
+      return c.body(null, 204);
     }
   } catch {
     console.error(
       JSON.stringify({ event: "registration_cancellation_failed" }),
     );
-    return c.json({ success: false, error: "Không thể hủy vé lúc này" }, 500);
+    return apiError(c, 500, "INTERNAL_ERROR", "Không thể hủy vé lúc này");
   }
 
-  return c.json(
-    {
-      success: false,
-      error:
-        "Không thể hủy vé: vé không tồn tại, email/mã vé không khớp, hoặc vé đã được sử dụng/hủy từ trước.",
-    },
+  return apiError(
+    c,
     400,
+    "BAD_REQUEST",
+    "Không thể hủy vé: vé không tồn tại, email/mã vé không khớp, hoặc vé đã được sử dụng/hủy từ trước.",
   );
 });

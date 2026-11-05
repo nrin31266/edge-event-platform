@@ -1,3 +1,4 @@
+import { apiError } from "../utils/http";
 import { createMiddleware } from "hono/factory";
 import { createAuth } from "../auth";
 import type { AppEnv } from "../types";
@@ -13,13 +14,11 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   });
 
   if (!sessionData) {
-    return c.json(
-      {
-        success: false,
-        error:
-          "Yêu cầu đăng nhập để thực hiện thao tác này (Phiên không hợp lệ hoặc đã hết hạn)",
-      },
+    return apiError(
+      c,
       401,
+      "UNAUTHENTICATED",
+      "Yêu cầu đăng nhập để thực hiện thao tác này (Phiên không hợp lệ hoặc đã hết hạn)",
     );
   }
 
@@ -51,12 +50,11 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
   return createMiddleware<AppEnv>(async (c, next) => {
     const user = c.get("user");
     if (!user || !allowedRoles.includes(user.role)) {
-      return c.json(
-        {
-          success: false,
-          error: "Bạn không có quyền thực hiện thao tác này",
-        },
+      return apiError(
+        c,
         403,
+        "FORBIDDEN",
+        "Bạn không có quyền thực hiện thao tác này",
       );
     }
     await next();

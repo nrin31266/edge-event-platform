@@ -82,9 +82,9 @@ describe("staff authentication", () => {
       },
     );
     const created = (await createResponse.json()) as {
-      data?: { id?: string };
+      id?: string;
     };
-    const userId = created.data?.id;
+    const userId = created.id;
 
     expect(createResponse.status).toBe(201);
     expect(userId).toBeDefined();

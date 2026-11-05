@@ -23,13 +23,13 @@
   },
   "vars": {
     "APP_URL": "http://localhost:5173",
-    "RESEND_FROM_EMAIL": "Edge Event <onboarding@resend.dev>",
+    "BREVO_FROM_EMAIL": "",
     "BETTER_AUTH_URL": "http://localhost:5173"
   },
   "secrets": {
     "required": [
       "BETTER_AUTH_SECRET",
-      "RESEND_API_KEY",
+      "BREVO_API_KEY",
       "INITIAL_ADMIN_BOOTSTRAP_TOKEN"
     ]
   },
@@ -54,12 +54,12 @@
       "vars": {
         "APP_URL": "https://edge-event-platform-staging.nrin31266.workers.dev",
         "BETTER_AUTH_URL": "https://edge-event-platform-staging.nrin31266.workers.dev",
-        "RESEND_FROM_EMAIL": "Edge Event <onboarding@resend.dev>"
+        "BREVO_FROM_EMAIL": ""
       },
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
-          "RESEND_API_KEY",
+          "BREVO_API_KEY",
           "INITIAL_ADMIN_BOOTSTRAP_TOKEN"
         ]
       }

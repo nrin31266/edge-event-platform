@@ -1,3 +1,4 @@
+import { apiError } from "../utils/http";
 import { Hono } from "hono";
 import { and, count, desc, eq } from "drizzle-orm";
 import { getDb, events } from "../db";
@@ -36,9 +37,11 @@ eventRoutes.get("/", async (c) => {
     },
   );
   if (!pagination) {
-    return c.json(
-      { success: false, error: "page và limit phải là số nguyên dương" },
+    return apiError(
+      c,
       400,
+      "VALIDATION_ERROR",
+      "page và limit phải là số nguyên dương",
     );
   }
   const { page, limit, offset } = pagination;
@@ -62,15 +65,12 @@ eventRoutes.get("/", async (c) => {
   const formattedEvents = eventList.map(toPublicEvent);
 
   return c.json({
-    success: true,
-    data: {
-      events: formattedEvents,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
+    events: formattedEvents,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
     },
   });
 });
@@ -89,15 +89,9 @@ eventRoutes.get("/:slug", async (c) => {
     .limit(1);
 
   if (result.length === 0) {
-    return c.json(
-      { success: false, error: "Không tìm thấy sự kiện tương ứng" },
-      404,
-    );
+    return apiError(c, 404, "NOT_FOUND", "Không tìm thấy sự kiện tương ứng");
   }
 
   const event = result[0];
-  return c.json({
-    success: true,
-    data: toPublicEvent(event),
-  });
+  return c.json(toPublicEvent(event));
 });

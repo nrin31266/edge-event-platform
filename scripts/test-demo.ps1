@@ -39,7 +39,7 @@ $health = Invoke-JsonRequest -Method "GET" -Uri "$baseUrl/api/health/db"
 Assert-Condition ($health.status -eq "healthy") "D1 health check did not return healthy."
 
 $eventsResponse = Invoke-JsonRequest -Method "GET" -Uri "$baseUrl/api/events"
-$event = $eventsResponse.data.events | Select-Object -First 1
+$event = $eventsResponse.events | Where-Object { $_.remainingSpots -gt 1 } | Select-Object -First 1
 Assert-Condition ($null -ne $event) "No published seed event was found. Run pnpm db:prepare:local first."
 
 $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 12)
@@ -54,14 +54,13 @@ $registrationResponse = Invoke-JsonRequest `
     -Uri "$baseUrl/api/events/$($event.id)/register" `
     -Body $registration
 
-Assert-Condition ($registrationResponse.success -eq $true) "Registration did not succeed."
-Assert-Condition (-not [string]::IsNullOrWhiteSpace($registrationResponse.data.ticketCode)) "Registration response did not include a ticket code."
+Assert-Condition (-not [string]::IsNullOrWhiteSpace($registrationResponse.ticketCode)) "Registration response did not include a ticket code."
 
 $ticket = Invoke-JsonRequest `
     -Method "GET" `
-    -Uri "$baseUrl/api/tickets/$($registrationResponse.data.ticketCode)?token=$($registrationResponse.data.rawToken)"
+    -Uri "$baseUrl/api/tickets/$($registrationResponse.ticketCode)?token=$($registrationResponse.rawToken)"
 
-Assert-Condition ($ticket.success -eq $true) "Ticket lookup did not succeed."
+Assert-Condition ($ticket.ticketCode -eq $registrationResponse.ticketCode) "Ticket lookup did not succeed."
 
 $duplicateWasRejected = $false
 try {
@@ -70,7 +69,8 @@ try {
         -Uri "$baseUrl/api/events/$($event.id)/register" `
         -Body $registration | Out-Null
 } catch {
-    $duplicateWasRejected = $true
+    $duplicateWasRejected = [int]$_.Exception.Response.StatusCode -eq 409 -and
+        ($_.ErrorDetails.Message | ConvertFrom-Json).error.code -eq "REGISTRATION_EXISTS"
 }
 
 Assert-Condition $duplicateWasRejected "Duplicate registration was accepted."

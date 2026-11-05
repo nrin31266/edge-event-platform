@@ -367,11 +367,11 @@ sequenceDiagram
     autonumber
     actor Attendee
     participant Worker as Cloudflare Worker
-    participant Resend as Resend Email API
+    participant Brevo as Brevo Email API
     participant D1 as Cloudflare D1
 
     Note over Attendee, D1: Luồng Xem vé: Nhúng Token vào Secret Link
-    Worker->>Resend: Gửi email link: https://domain/ticket/EVT-9K2A1?token=tkn_abc123...
+    Worker->>Brevo: Gửi email link: https://domain/ticket/EVT-9K2A1?token=tkn_abc123...
     Attendee->>Attendee: Mở link trong email bất cứ lúc nào (F5 thoải mái không mất vé)
     Attendee->>Attendee: Trình duyệt đọc token từ URL parameter và tự vẽ mã QR (Client-side)
 
@@ -380,7 +380,7 @@ sequenceDiagram
     Worker->>Worker: Sinh new_token = "tkn_" + crypto.randomUUID()
     Worker->>D1: UPDATE registrations SET qr_token_hash = SHA-256(new_token)<br/>WHERE event_id = ? AND attendee_email = ? AND status = 'confirmed'
     Note over D1: Bắt buộc lọc theo event_id để không làm lỗi Unique của các sự kiện khác!
-    Worker->>Resend: Gửi email chứa link với new_token
+    Worker->>Brevo: Gửi email chứa link với new_token
 ```
 
 - **Sửa lỗi phạm vi sự kiện khi Re-issue:** Câu lệnh cập nhật token vé mới bắt buộc phải lọc theo `event_id` VÀ `attendee_email` (hoặc `id = registration_id`). Tuyệt đối không chỉ lọc theo email, tránh trường hợp 1 người đăng ký nhiều sự kiện bị cập nhật cùng một hash gây lỗi vi phạm `UNIQUE constraint`.
@@ -409,9 +409,10 @@ sequenceDiagram
    - Giai đoạn MVP loại bỏ trang `/my-tickets` và tính năng Email OTP của Attendee để tránh làm phình to hệ thống auth.
    - Bảng `users` chỉ dành riêng cho Admin và Staff.
    - Bảng `verifications` được giữ nguyên trong schema DDL để phục vụ các tính năng xác thực nội bộ của Better Auth và sẵn sàng cho việc mở rộng Passwordless OTP cho Attendee ở Phase 2.
-3. **Dịch vụ gửi Email qua Cloudflare Workers: Resend**
-   - Sử dụng Resend REST API thông qua hàm `fetch` native của Workers (3,000 email/tháng miễn phí).
-   - Đảm bảo gửi email vé nhanh chóng mà không cần máy chủ SMTP riêng.
+3. **Dịch vụ gửi Email qua Cloudflare Workers: Brevo**
+   - Worker gọi HTTPS API của Brevo bằng `fetch` để gửi email xác nhận chứa link vé.
+   - Cấu hình người gửi, API key, chế độ mô phỏng và giới hạn gửi nằm trong
+     [hướng dẫn email](../development/setup.md#ticket-email-with-brevo).
 
 ---
 

@@ -62,21 +62,18 @@ describe("public event detail", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
-      success: true,
-      data: {
-        id: eventId,
-        title: "Public event visibility test",
-        slug,
-        description: null,
-        location: "Test venue",
-        startTime: now + 60_000,
-        endTime: now + 120_000,
-        maxCapacity: 10,
-        currentRegistrations: 0,
-        remainingSpots: 10,
-        isFull: false,
-        createdAt: now,
-      },
+      id: eventId,
+      title: "Public event visibility test",
+      slug,
+      description: null,
+      location: "Test venue",
+      startTime: now + 60_000,
+      endTime: now + 120_000,
+      maxCapacity: 10,
+      currentRegistrations: 0,
+      remainingSpots: 10,
+      isFull: false,
+      createdAt: now,
     });
   });
 });

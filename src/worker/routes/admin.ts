@@ -1,7 +1,10 @@
+import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
 import { eq, desc, count, sql, and } from "drizzle-orm";
 import { getDb, events, registrations, checkinLogs, users } from "../db";
 import { createAuth } from "../auth";
+import { isAPIError } from "better-auth/api";
+import { databaseErrorMessage } from "../utils/database-error";
 import { authMiddleware, requireRole } from "../middlewares/auth";
 import {
   createEventSchema,
@@ -31,9 +34,11 @@ adminRoutes.get("/events", async (c) => {
     },
   );
   if (!pagination) {
-    return c.json(
-      { success: false, error: "page và limit phải là số nguyên dương" },
+    return apiError(
+      c,
       400,
+      "VALIDATION_ERROR",
+      "page và limit phải là số nguyên dương",
     );
   }
   const { page, limit, offset } = pagination;
@@ -92,15 +97,12 @@ adminRoutes.get("/events", async (c) => {
   }));
 
   return c.json({
-    success: true,
-    data: {
-      events: formattedEvents,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
+    events: formattedEvents,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
     },
   });
 });
@@ -111,21 +113,7 @@ adminRoutes.get("/events", async (c) => {
 adminRoutes.post("/events", async (c) => {
   const db = getDb(c.env.DB);
   const adminUser = c.get("user");
-  const body = await c.req.json().catch(() => null);
-
-  const parseResult = createEventSchema.safeParse(body);
-  if (!parseResult.success) {
-    return c.json(
-      {
-        success: false,
-        error: "Dữ liệu sự kiện không hợp lệ",
-        details: parseResult.error.format(),
-      },
-      400,
-    );
-  }
-
-  const data = parseResult.data;
+  const data = await parseJson(c, createEventSchema);
   const now = Date.now();
   const eventId = `evt_${crypto.randomUUID().slice(0, 8)}`;
 
@@ -152,29 +140,19 @@ adminRoutes.post("/events", async (c) => {
       .where(eq(events.id, eventId))
       .limit(1);
 
-    return c.json(
-      {
-        success: true,
-        message: "Tạo sự kiện thành công",
-        data: newEvent[0],
-      },
-      201,
-    );
+    return c.json(newEvent[0], 201);
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    if (errorMsg.includes("UNIQUE") || errorMsg.includes("slug")) {
-      return c.json(
-        {
-          success: false,
-          error: `Slug '${data.slug}' đã tồn tại, vui lòng chọn slug khác`,
-        },
+    const errorMsg = databaseErrorMessage(err);
+    if (errorMsg.includes("UNIQUE constraint failed: events.slug")) {
+      return apiError(
+        c,
         409,
+        "CONFLICT",
+        `Slug '${data.slug}' đã tồn tại, vui lòng chọn slug khác`,
       );
     }
-    return c.json(
-      { success: false, error: "Lỗi hệ thống khi tạo sự kiện" },
-      500,
-    );
+    console.error(JSON.stringify({ event: "admin_event_create_failed" }));
+    return apiError(c, 500, "INTERNAL_ERROR", "Lỗi hệ thống khi tạo sự kiện");
   }
 });
 
@@ -192,23 +170,14 @@ adminRoutes.get("/events/:id", async (c) => {
     .limit(1);
 
   if (result.length === 0) {
-    return c.json(
-      { success: false, error: "Không tìm thấy sự kiện tương ứng" },
-      404,
-    );
+    return apiError(c, 404, "NOT_FOUND", "Không tìm thấy sự kiện tương ứng");
   }
 
   const event = result[0];
   return c.json({
-    success: true,
-    data: {
-      ...event,
-      remainingSpots: Math.max(
-        0,
-        event.maxCapacity - event.currentRegistrations,
-      ),
-      isFull: event.currentRegistrations >= event.maxCapacity,
-    },
+    ...event,
+    remainingSpots: Math.max(0, event.maxCapacity - event.currentRegistrations),
+    isFull: event.currentRegistrations >= event.maxCapacity,
   });
 });
 
@@ -218,21 +187,7 @@ adminRoutes.get("/events/:id", async (c) => {
 adminRoutes.patch("/events/:id", async (c) => {
   const db = getDb(c.env.DB);
   const id = c.req.param("id");
-  const body = await c.req.json().catch(() => null);
-
-  const parseResult = updateEventSchema.safeParse(body);
-  if (!parseResult.success) {
-    return c.json(
-      {
-        success: false,
-        error: "Dữ liệu cập nhật không hợp lệ",
-        details: parseResult.error.format(),
-      },
-      400,
-    );
-  }
-
-  const data = parseResult.data;
+  const data = await parseJson(c, updateEventSchema);
   const now = Date.now();
 
   try {
@@ -243,7 +198,7 @@ adminRoutes.patch("/events/:id", async (c) => {
       .limit(1);
 
     if (existing.length === 0) {
-      return c.json({ success: false, error: "Sự kiện không tồn tại" }, 404);
+      return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
     }
 
     const currentEvent = existing[0];
@@ -251,12 +206,11 @@ adminRoutes.patch("/events/:id", async (c) => {
     const nextEndTime = data.endTime ?? currentEvent.endTime;
 
     if (nextEndTime <= nextStartTime) {
-      return c.json(
-        {
-          success: false,
-          error: "Thời gian kết thúc phải sau thời gian bắt đầu",
-        },
+      return apiError(
+        c,
         400,
+        "VALIDATION_ERROR",
+        "Thời gian kết thúc phải sau thời gian bắt đầu",
       );
     }
 
@@ -264,12 +218,11 @@ adminRoutes.patch("/events/:id", async (c) => {
       data.maxCapacity !== undefined &&
       data.maxCapacity < currentEvent.currentRegistrations
     ) {
-      return c.json(
-        {
-          success: false,
-          error: "Sức chứa mới không thể thấp hơn số lượt đăng ký còn hiệu lực",
-        },
+      return apiError(
+        c,
         409,
+        "CONFLICT",
+        "Sức chứa mới không thể thấp hơn số lượt đăng ký còn hiệu lực",
       );
     }
 
@@ -279,47 +232,56 @@ adminRoutes.patch("/events/:id", async (c) => {
       data.status !== undefined &&
       data.status !== currentEvent.status
     ) {
-      return c.json(
-        {
-          success: false,
-          error: "Sự kiện đã kết thúc hoặc đã hủy không thể mở lại để đăng ký",
-        },
+      return apiError(
+        c,
         409,
+        "CONFLICT",
+        "Sự kiện đã kết thúc hoặc đã hủy không thể mở lại để đăng ký",
       );
     }
 
-    await db
+    const [updated] = await db
       .update(events)
       .set({
         ...data,
         updatedAt: now,
       })
-      .where(eq(events.id, id));
+      .where(and(eq(events.id, id), eq(events.status, currentEvent.status)))
+      .returning();
 
-    const updated = await db
-      .select()
-      .from(events)
-      .where(eq(events.id, id))
-      .limit(1);
-
-    return c.json({
-      success: true,
-      message: "Cập nhật sự kiện thành công",
-      data: updated[0],
-    });
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    if (errorMsg.toUpperCase().includes("CHECK")) {
-      return c.json(
-        {
-          success: false,
-          error: "Sức chứa mới không thể thấp hơn số lượt đăng ký còn hiệu lực",
-        },
+    if (!updated) {
+      return apiError(
+        c,
         409,
+        "CONFLICT",
+        "Trạng thái sự kiện đã thay đổi, vui lòng tải lại và thử lại",
+      );
+    }
+
+    return c.json(updated);
+  } catch (err: unknown) {
+    const errorMsg = databaseErrorMessage(err);
+    if (errorMsg.includes("UNIQUE constraint failed: events.slug")) {
+      return apiError(c, 409, "CONFLICT", "Slug đã được sử dụng");
+    }
+    if (errorMsg.includes("check_event_times")) {
+      return apiError(
+        c,
+        400,
+        "VALIDATION_ERROR",
+        "Thời gian kết thúc phải sau thời gian bắt đầu",
+      );
+    }
+    if (errorMsg.includes("check_capacity_limit")) {
+      return apiError(
+        c,
+        409,
+        "CONFLICT",
+        "Sức chứa mới không thể thấp hơn số lượt đăng ký còn hiệu lực",
       );
     }
     console.error(JSON.stringify({ event: "admin_event_update_failed" }));
-    return c.json({ success: false, error: "Không thể cập nhật sự kiện" }, 500);
+    return apiError(c, 500, "INTERNAL_ERROR", "Không thể cập nhật sự kiện");
   }
 });
 
@@ -338,9 +300,11 @@ adminRoutes.get("/events/:id/registrations", async (c) => {
     },
   );
   if (!pagination) {
-    return c.json(
-      { success: false, error: "page và limit phải là số nguyên dương" },
+    return apiError(
+      c,
       400,
+      "VALIDATION_ERROR",
+      "page và limit phải là số nguyên dương",
     );
   }
   const { page, limit, offset } = pagination;
@@ -370,15 +334,12 @@ adminRoutes.get("/events/:id/registrations", async (c) => {
     .offset(offset);
 
   return c.json({
-    success: true,
-    data: {
-      items: list,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
+    registrations: list,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
     },
   });
 });
@@ -398,7 +359,7 @@ adminRoutes.get("/events/:id/analytics", async (c) => {
     .limit(1);
 
   if (eventResult.length === 0) {
-    return c.json({ success: false, error: "Sự kiện không tồn tại" }, 404);
+    return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
   }
 
   const event = eventResult[0];
@@ -452,12 +413,14 @@ adminRoutes.get("/events/:id/analytics", async (c) => {
     .all<{ time_slot: number; checkin_count: number }>();
 
   const timeSeries = (timeSeriesQuery.results || []).map((row) => {
-    const date = new Date(row.time_slot);
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
     return {
       timeSlot: row.time_slot,
-      formattedTime: `${hours}:${minutes}`,
+      formattedTime: new Date(row.time_slot).toLocaleTimeString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }),
       count: row.checkin_count,
     };
   });
@@ -477,25 +440,22 @@ adminRoutes.get("/events/:id/analytics", async (c) => {
   const scanResults = scanResultsQuery.results || [];
 
   return c.json({
-    success: true,
-    data: {
-      event: {
-        id: event.id,
-        title: event.title,
-        slug: event.slug,
-        status: event.status,
-      },
-      summary: {
-        totalCapacity: event.maxCapacity,
-        totalRegistrations: event.currentRegistrations,
-        totalCheckedIn,
-        totalFailedScans,
-        attendanceRate, // % tham gia thực tế (checked_in / registered)
-        occupancyRate, // % lấp đầy hội trường (registered / capacity)
-      },
-      timeSeries,
-      scanResults,
+    event: {
+      id: event.id,
+      title: event.title,
+      slug: event.slug,
+      status: event.status,
     },
+    summary: {
+      totalCapacity: event.maxCapacity,
+      totalRegistrations: event.currentRegistrations,
+      totalCheckedIn,
+      totalFailedScans,
+      attendanceRate, // % tham gia thực tế (checked_in / registered)
+      occupancyRate, // % lấp đầy hội trường (registered / capacity)
+    },
+    timeSeries,
+    scanResults,
   });
 });
 
@@ -504,21 +464,7 @@ adminRoutes.get("/events/:id/analytics", async (c) => {
 // ==========================================
 adminRoutes.post("/staff", async (c) => {
   const db = getDb(c.env.DB);
-  const body = await c.req.json().catch(() => null);
-
-  const parseResult = createStaffSchema.safeParse(body);
-  if (!parseResult.success) {
-    return c.json(
-      {
-        success: false,
-        error: "Thông tin tạo nhân viên không hợp lệ",
-        details: parseResult.error.format(),
-      },
-      400,
-    );
-  }
-
-  const { name, email, password } = parseResult.data;
+  const { name, email, password } = await parseJson(c, createStaffSchema);
 
   // Kiểm tra email đã tồn tại trong bảng users chưa
   const existingUser = await db
@@ -528,9 +474,11 @@ adminRoutes.post("/staff", async (c) => {
     .limit(1);
 
   if (existingUser.length > 0) {
-    return c.json(
-      { success: false, error: "Email này đã được sử dụng trong hệ thống" },
+    return apiError(
+      c,
       409,
+      "CONFLICT",
+      "Email này đã được sử dụng trong hệ thống",
     );
   }
 
@@ -543,22 +491,32 @@ adminRoutes.post("/staff", async (c) => {
 
     return c.json(
       {
-        success: true,
-        message: "Cấp tài khoản nhân viên thành công",
-        data: {
-          id: created.user.id,
-          name: created.user.name,
-          email: created.user.email,
-          role: "staff",
-          createdAt: created.user.createdAt,
-        },
+        id: created.user.id,
+        name: created.user.name,
+        email: created.user.email,
+        role: "staff",
+        createdAt: created.user.createdAt,
       },
       201,
     );
-  } catch {
-    return c.json(
-      { success: false, error: "Không thể tạo tài khoản nhân viên" },
+  } catch (error) {
+    if (
+      isAPIError(error) &&
+      error.body?.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
+    ) {
+      return apiError(
+        c,
+        409,
+        "CONFLICT",
+        "Email này đã được sử dụng trong hệ thống",
+      );
+    }
+    console.error(JSON.stringify({ event: "staff_create_failed" }));
+    return apiError(
+      c,
       500,
+      "INTERNAL_ERROR",
+      "Không thể tạo tài khoản nhân viên",
     );
   }
 });
@@ -581,8 +539,5 @@ adminRoutes.get("/staff", async (c) => {
     .where(eq(users.role, "staff"))
     .orderBy(desc(users.createdAt));
 
-  return c.json({
-    success: true,
-    data: staffList,
-  });
+  return c.json(staffList);
 });

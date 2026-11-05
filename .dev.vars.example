@@ -1,11 +1,14 @@
 # ========================================================
 # Cloudflare Worker Local Environment Secrets
 # ========================================================
-# Sao chép file này thành '.dev.vars' và điền API Key thật:
+# Sao chép file này thành '.dev.vars', thay auth secret và bootstrap token:
 # cp .dev.vars.example .dev.vars
 #
 
-# 1. API Key từ dịch vụ gửi email Resend (https://resend.com/api-keys)
 BETTER_AUTH_SECRET="replace-with-a-local-secret-of-at-least-32-characters"
-RESEND_API_KEY="re_xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 INITIAL_ADMIN_BOOTSTRAP_TOKEN="replace-with-a-random-one-time-bootstrap-token"
+
+# Để trống API key để mô phỏng email local. Gửi thật cần Brevo API key
+# (không phải SMTP key) và email người gửi đã xác minh trong Brevo.
+BREVO_API_KEY=""
+BREVO_FROM_EMAIL=""

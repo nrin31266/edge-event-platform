@@ -60,7 +60,8 @@ cd edge-event-platform
 pnpm install --frozen-lockfile
 cp .dev.vars.example .dev.vars
 pnpm check
-pnpm db:prepare:local
+pnpm db:migrate:local
+pnpm db:seed:local
 pnpm dev
 ```
 
@@ -68,6 +69,8 @@ Open the URL printed by Vite and select “Check Worker”; expect “Worker con
 Follow [local environment setup](docs/development/setup.md#environment-and-secrets)
 for safe local values. `/api/docs` serves Swagger UI. Cloudflare login is not
 required for local verification; the lead coordinates authorized remote operations.
+See [local demo accounts](docs/development/setup.md#local-demo-accounts) for admin/staff
+credentials, sign-in, Swagger authorization and seed/reset behavior.
 
 Start with the [documentation map](docs/README.md), follow the
 [development setup](docs/development/setup.md), and use [AGENTS.md](AGENTS.md) when

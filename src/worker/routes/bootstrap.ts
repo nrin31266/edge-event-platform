@@ -1,3 +1,4 @@
+import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { createAuth } from "../auth";
@@ -27,16 +28,10 @@ bootstrapRoutes.post("/bootstrap-admin", async (c) => {
     !token ||
     !(await matchesBootstrapToken(token, c.env.INITIAL_ADMIN_BOOTSTRAP_TOKEN))
   ) {
-    return c.json(
-      { success: false, error: "Bootstrap token không hợp lệ" },
-      403,
-    );
+    return apiError(c, 403, "FORBIDDEN", "Bootstrap token không hợp lệ");
   }
-  const body = await c.req.json().catch(() => null);
-  const parsed = createStaffSchema.safeParse(body);
-  if (!parsed.success)
-    return c.json({ success: false, error: "Dữ liệu admin không hợp lệ" }, 400);
-  const { name, email, password } = parsed.data;
+  const parsed = await parseJson(c, createStaffSchema);
+  const { name, email, password } = parsed;
   const db = getDb(c.env.DB);
   const existing = await db
     .select({ id: users.id })
@@ -44,13 +39,16 @@ bootstrapRoutes.post("/bootstrap-admin", async (c) => {
     .where(eq(users.role, "admin"))
     .limit(1);
   if (existing.length)
-    return c.json({ success: false, error: "Bootstrap đã hoàn tất" }, 409);
+    return apiError(c, 409, "CONFLICT", "Bootstrap đã hoàn tất");
+  let createdUserId: string | undefined;
+  let promoted = false;
   try {
     const auth = createAuth(c.env);
     const created = await auth.api.signUpEmail({
       body: { name, email, password },
       headers: c.req.raw.headers,
     });
+    createdUserId = created.user.id;
     const updateResult = await c.env.DB.prepare(`
         UPDATE users
         SET role = 'admin'
@@ -60,19 +58,28 @@ bootstrapRoutes.post("/bootstrap-admin", async (c) => {
       .bind(created.user.id)
       .run();
     if (updateResult.meta.changes === 0) {
-      await c.env.DB.prepare("DELETE FROM accounts WHERE user_id = ?")
-        .bind(created.user.id)
-        .run();
-      await db.delete(users).where(eq(users.id, created.user.id));
-      return c.json({ success: false, error: "Bootstrap đã hoàn tất" }, 409);
+      return apiError(c, 409, "CONFLICT", "Bootstrap đã hoàn tất");
     }
+    promoted = true;
     console.info(JSON.stringify({ event: "bootstrap_admin_created" }));
-    return c.json(
-      { success: true, data: { id: created.user.id, role: "admin" } },
-      201,
-    );
+    return c.json({ id: created.user.id, role: "admin" }, 201);
   } catch {
     console.error(JSON.stringify({ event: "bootstrap_admin_failed" }));
-    return c.json({ success: false, error: "Không thể tạo admin" }, 500);
+    return apiError(c, 500, "INTERNAL_ERROR", "Không thể tạo admin");
+  } finally {
+    if (createdUserId && !promoted) {
+      try {
+        // Cascades remove credentials/sessions without deleting an already-promoted admin.
+        await c.env.DB.prepare(
+          "DELETE FROM users WHERE id = ? AND role = 'staff'",
+        )
+          .bind(createdUserId)
+          .run();
+      } catch {
+        console.error(
+          JSON.stringify({ event: "bootstrap_admin_cleanup_failed" }),
+        );
+      }
+    }
   }
 });

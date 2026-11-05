@@ -1,15 +1,15 @@
 import { z } from "zod";
 
 export const signInSchema = z.object({
-  email: z.string().email("Email không đúng định dạng").toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email("Email không đúng định dạng"),
   password: z.string().min(8, "Mật khẩu tối thiểu 8 ký tự"),
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;
 
 export const createStaffSchema = z.object({
-  name: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
-  email: z.string().email("Email không đúng định dạng").toLowerCase().trim(),
+  name: z.string().trim().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
+  email: z.string().trim().toLowerCase().email("Email không đúng định dạng"),
   password: z.string().min(8, "Mật khẩu ban đầu tối thiểu 8 ký tự"),
   role: z.literal("staff").default("staff"),
 });

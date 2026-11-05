@@ -1,3 +1,4 @@
+import { apiError } from "../utils/http";
 import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
 import { getDb, registrations, events } from "../db";
@@ -14,12 +15,11 @@ ticketRoutes.get("/:ticketCode", async (c) => {
   const token = c.req.query("token");
 
   if (!token) {
-    return c.json(
-      {
-        success: false,
-        error: "Yêu cầu mã xác thực bí mật (token) để xem vé",
-      },
+    return apiError(
+      c,
       400,
+      "VALIDATION_ERROR",
+      "Yêu cầu mã xác thực bí mật (token) để xem vé",
     );
   }
 
@@ -57,21 +57,17 @@ ticketRoutes.get("/:ticketCode", async (c) => {
     .limit(1);
 
   if (result.length === 0) {
-    return c.json(
-      {
-        success: false,
-        error: "Không tìm thấy vé hoặc mã xác thực không hợp lệ",
-      },
+    return apiError(
+      c,
       404,
+      "TICKET_INVALID",
+      "Không tìm thấy vé hoặc mã xác thực không hợp lệ",
     );
   }
 
   const ticket = result[0];
   return c.json({
-    success: true,
-    data: {
-      ...ticket,
-      qrToken: token, // Trả lại token để Frontend có thể trực tiếp render QR nếu cần
-    } satisfies TicketClaimData,
-  });
+    ...ticket,
+    qrToken: token, // Trả lại token để Frontend có thể trực tiếp render QR nếu cần
+  } satisfies TicketClaimData);
 });

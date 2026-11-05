@@ -1,3 +1,4 @@
+import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { getDb, registrations, checkinLogs } from "../db";
@@ -19,21 +20,9 @@ checkinRoutes.post(
     const user = c.get("user");
     const staffId = user.id; // Định danh nhân viên an toàn từ phiên xác thực
 
-    const body = await c.req.json().catch(() => null);
-    const parsed = checkinSchema.safeParse(body);
+    const parsed = await parseJson(c, checkinSchema);
 
-    if (!parsed.success) {
-      return c.json(
-        {
-          success: false,
-          error: "Dữ liệu yêu cầu check-in không hợp lệ",
-          details: parsed.error.format(),
-        },
-        400,
-      );
-    }
-
-    const { rawToken, eventId } = parsed.data;
+    const { rawToken, eventId } = parsed;
     const tokenHash = await sha256Hex(rawToken);
     const now = Date.now();
 
@@ -77,10 +66,7 @@ checkinRoutes.post(
       checkinChanged = updateResult.meta.changes === 1;
     } catch {
       console.error(JSON.stringify({ event: "checkin_transaction_failed" }));
-      return c.json(
-        { success: false, error: "Không thể hoàn tất check-in" },
-        500,
-      );
+      return apiError(c, 500, "INTERNAL_ERROR", "Không thể hoàn tất check-in");
     }
 
     // BƯỚC 2: Phân nhánh dựa trên kết quả thay đổi thực tế
@@ -99,13 +85,9 @@ checkinRoutes.post(
       const reg = regResult[0];
       // Ghi log kiểm toán THÀNH CÔNG
       return c.json({
-        success: true,
-        message: "Check-in thành công!",
-        data: {
-          ticketCode: reg?.ticketCode,
-          attendeeName: reg?.attendeeName,
-          checkedInAt: now,
-        },
+        ticketCode: reg?.ticketCode,
+        attendeeName: reg?.attendeeName,
+        checkedInAt: now,
       });
     }
 
@@ -135,13 +117,11 @@ checkinRoutes.post(
         scanResult: "invalid_token",
         scannedAt: now,
       });
-      return c.json(
-        {
-          success: false,
-          scanResult: "invalid_token",
-          error: "Mã vé không tồn tại trong hệ thống",
-        },
+      return apiError(
+        c,
         404,
+        "TICKET_INVALID",
+        "Mã vé không tồn tại trong hệ thống",
       );
     }
 
@@ -158,13 +138,11 @@ checkinRoutes.post(
         scanResult: "event_mismatch",
         scannedAt: now,
       });
-      return c.json(
-        {
-          success: false,
-          scanResult: "event_mismatch",
-          error: "Vé này thuộc về một sự kiện khác",
-        },
+      return apiError(
+        c,
         400,
+        "TICKET_EVENT_MISMATCH",
+        "Vé này thuộc về một sự kiện khác",
       );
     }
 
@@ -179,13 +157,11 @@ checkinRoutes.post(
         scanResult: "already_used",
         scannedAt: now,
       });
-      return c.json(
-        {
-          success: false,
-          scanResult: "already_used",
-          error: `Vé đã được sử dụng trước đó lúc ${new Date(existingTicket.checkedInAt || 0).toLocaleTimeString("vi-VN")}`,
-        },
+      return apiError(
+        c,
         409,
+        "TICKET_ALREADY_USED",
+        `Vé đã được sử dụng trước đó lúc ${new Date(existingTicket.checkedInAt || 0).toLocaleTimeString("vi-VN")}`,
       );
     }
 
@@ -204,16 +180,13 @@ checkinRoutes.post(
       scannedAt: now,
     });
 
-    return c.json(
-      {
-        success: false,
-        scanResult,
-        error:
-          existingTicket.status === "cancelled"
-            ? "Vé này đã bị hủy từ trước"
-            : "Sự kiện hiện không ở trạng thái mở tiếp đón",
-      },
+    return apiError(
+      c,
       400,
+      "BAD_REQUEST",
+      existingTicket.status === "cancelled"
+        ? "Vé này đã bị hủy từ trước"
+        : "Sự kiện hiện không ở trạng thái mở tiếp đón",
     );
   },
 );

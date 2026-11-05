@@ -27,8 +27,10 @@ describe("Worker integration", () => {
 
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
-      status: "unhealthy",
-      error: "Database health check failed",
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Database health check failed",
+      },
     });
   });
 });

@@ -1,8 +1,28 @@
-export interface ApiResponse<T = unknown> {
-  success: boolean;
-  message?: string;
-  data?: T;
-  error?: string;
+export const API_ERROR_CODES = [
+  "INVALID_JSON",
+  "VALIDATION_ERROR",
+  "BAD_REQUEST",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "INTERNAL_ERROR",
+  "EVENT_FULL",
+  "REGISTRATION_EXISTS",
+  "TICKET_INVALID",
+  "TICKET_ALREADY_USED",
+  "TICKET_EVENT_MISMATCH",
+  "TICKET_CANCELLED",
+  "EVENT_NOT_OPEN",
+] as const;
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+export interface ApiErrorResponse {
+  error: {
+    code: ApiErrorCode;
+    message: string;
+    details?: { path: string; message: string }[];
+  };
 }
 
 export interface PaginatedResult<T> {

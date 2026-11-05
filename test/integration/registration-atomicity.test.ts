@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exports } from "cloudflare:workers";
-import type { ApiResponse, RegistrationData } from "../../src/shared/types/api";
+import type { RegistrationData } from "../../src/shared/types/api";
+import app from "../../src/worker";
 
 const now = 1_800_000_000_000;
 const eventIds: string[] = [];
@@ -79,7 +80,7 @@ async function updateEventAsAdmin(
   token: string,
   body: Record<string, unknown>,
 ) {
-  return exports.default.fetch(
+  return app.request(
     `https://example.test/api/admin/events/${eventId}`,
     {
       method: "PATCH",
@@ -89,7 +90,49 @@ async function updateEventAsAdmin(
       },
       body: JSON.stringify(body),
     },
+    env,
   );
+}
+
+function pauseNextEventUpdate() {
+  let reached!: () => void;
+  let resume!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const prepare = env.DB.prepare.bind(env.DB);
+  let intercepted = false;
+
+  // Delay the real write, leaving reads and the competing request on real D1.
+  const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(statement, {
+      get(target, property) {
+        if (property === "bind")
+          return (...values: Parameters<D1PreparedStatement["bind"]>) =>
+            wrap(target.bind(...values));
+        if (property === "run" || property === "all" || property === "raw")
+          return async () => {
+            reached();
+            await released;
+            return target[property]();
+          };
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+  vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+    const statement = prepare(query);
+    if (!intercepted && /^update\s+"?events"?\s/i.test(query.trim())) {
+      intercepted = true;
+      return wrap(statement);
+    }
+    return statement;
+  });
+  return { paused, resume };
 }
 
 async function eventCounts(eventId: string) {
@@ -116,7 +159,7 @@ beforeEach(() => {
     vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ id: "email_test_delivery" }),
+      json: async () => ({ messageId: "email_test_delivery" }),
     }),
   );
 });
@@ -139,14 +182,67 @@ afterEach(async () => {
 });
 
 describe("atomic registration", () => {
+  it("does not misreport an unrelated registration constraint as a duplicate email", async () => {
+    const eventId = "evt_registration_fault";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+    await env.DB.prepare(`CREATE TRIGGER reject_registration BEFORE INSERT ON registrations
+      BEGIN SELECT RAISE(ABORT, 'injected database failure'); END`).run();
+    try {
+      const response = await register(eventId, "fault@example.test");
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INTERNAL_ERROR" },
+      });
+      expect(await eventCounts(eventId)).toEqual({
+        currentRegistrations: 0,
+        registrations: 0,
+      });
+    } finally {
+      await env.DB.prepare("DROP TRIGGER reject_registration").run();
+    }
+  });
+
+  it("does not misreport an unrelated event insert failure as a duplicate slug", async () => {
+    const token = await seedAdmin();
+    await env.DB.prepare(`CREATE TRIGGER reject_event BEFORE INSERT ON events
+      BEGIN SELECT RAISE(ABORT, 'injected database failure'); END`).run();
+    try {
+      const response = await app.request(
+        "https://example.test/api/admin/events",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            title: "Fault event",
+            slug: "fault-event",
+            location: "Test",
+            startTime: now,
+            endTime: now + 1_000,
+            maxCapacity: 10,
+          }),
+        },
+        env,
+      );
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: "INTERNAL_ERROR" },
+      });
+    } finally {
+      await env.DB.prepare("DROP TRIGGER reject_event").run();
+    }
+  });
+
   it("issues a registration payload whose token can retrieve the documented ticket view", async () => {
     const eventId = "evt_ticket_response_contract";
     await seedEvent({ id: eventId, maxCapacity: 2 });
     const response = await register(eventId, "contract@example.test");
-    const body = (await response.json()) as ApiResponse<RegistrationData>;
+    const body = (await response.json()) as RegistrationData;
 
     expect(response.status).toBe(201);
-    expect(body.data).toEqual({
+    expect(body).toEqual({
       registrationId: expect.stringMatching(/^reg_/),
       ticketCode: expect.stringMatching(/^EVT-/),
       rawToken: expect.stringMatching(/^tkn_/),
@@ -156,8 +252,7 @@ describe("atomic registration", () => {
       eventTitle: "Atomicity test event",
       startTime: now + 60_000,
     });
-    if (!body.data) throw new Error("Missing registration response data");
-    const { registrationId, ticketCode, rawToken, claimUrl } = body.data;
+    const { registrationId, ticketCode, rawToken, claimUrl } = body;
     const claimLink = new URL(claimUrl);
     expect(claimLink.pathname).toBe(`/ticket/${ticketCode}`);
     expect(claimLink.searchParams.get("token")).toBe(rawToken);
@@ -167,25 +262,22 @@ describe("atomic registration", () => {
     );
     expect(claim.status).toBe(200);
     await expect(claim.json()).resolves.toEqual({
-      success: true,
-      data: {
-        id: registrationId,
-        ticketCode,
-        attendeeName: "Atomicity Attendee",
-        attendeeEmail: "contract@example.test",
-        status: "confirmed",
-        checkedInAt: null,
-        createdAt: expect.any(Number),
-        qrToken: rawToken,
-        event: {
-          id: eventId,
-          title: "Atomicity test event",
-          slug: `atomicity-${eventId}`,
-          location: "Test venue",
-          startTime: now + 60_000,
-          endTime: now + 120_000,
-          status: "published",
-        },
+      id: registrationId,
+      ticketCode,
+      attendeeName: "Atomicity Attendee",
+      attendeeEmail: "contract@example.test",
+      status: "confirmed",
+      checkedInAt: null,
+      createdAt: expect.any(Number),
+      qrToken: rawToken,
+      event: {
+        id: eventId,
+        title: "Atomicity test event",
+        slug: `atomicity-${eventId}`,
+        location: "Test venue",
+        startTime: now + 60_000,
+        endTime: now + 120_000,
+        status: "published",
       },
     });
   });
@@ -234,8 +326,14 @@ describe("atomic registration", () => {
     expect(response.status).toBe(201);
     expect(batch).toHaveBeenCalledOnce();
     expect(vi.mocked(fetch)).toHaveBeenCalledWith(
-      "https://api.resend.com/emails",
-      expect.objectContaining({ method: "POST" }),
+      "https://api.brevo.com/v3/smtp/email",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "api-key": "test-only-brevo-api-key",
+        }),
+        body: expect.stringContaining('"email":"tickets@example.test"'),
+      }),
     );
   });
 
@@ -314,6 +412,128 @@ describe("atomic registration", () => {
     expect(draftResponse.status).toBe(409);
     expect(publishResponse.status).toBe(409);
     expect(event).toEqual({ status: "cancelled" });
+  });
+
+  it.each(["cancelled", "completed"] as const)(
+    "rejects a stale publish after a concurrent update to %s",
+    async (status) => {
+      const eventId = `evt_concurrent_${status}`;
+      await seedEvent({ id: eventId, maxCapacity: 2, status: "draft" });
+      const token = await seedAdmin();
+      const barrier = pauseNextEventUpdate();
+      const publishing = updateEventAsAdmin(eventId, token, {
+        status: "published",
+      });
+      try {
+        await barrier.paused;
+        const terminal = await updateEventAsAdmin(eventId, token, { status });
+        expect(terminal.status).toBe(200);
+      } finally {
+        barrier.resume();
+      }
+      const response = await publishing;
+      expect(response.status).toBe(409);
+      expect(
+        await env.DB.prepare("SELECT status FROM events WHERE id = ?")
+          .bind(eventId)
+          .first(),
+      ).toEqual({ status });
+    },
+  );
+
+  it("reports a time constraint when concurrent one-sided patches overlap", async () => {
+    const eventId = "evt_concurrent_time_patch";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+    const token = await seedAdmin();
+    const barrier = pauseNextEventUpdate();
+    const movingStart = updateEventAsAdmin(eventId, token, {
+      startTime: now + 110_000,
+    });
+    try {
+      await barrier.paused;
+      const movingEnd = await updateEventAsAdmin(eventId, token, {
+        endTime: now + 100_000,
+      });
+      expect(movingEnd.status).toBe(200);
+    } finally {
+      barrier.resume();
+    }
+    const response = await movingStart;
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: expect.stringContaining("Thời gian"),
+      },
+    });
+    expect(
+      await env.DB.prepare(
+        "SELECT start_time, end_time FROM events WHERE id = ?",
+      )
+        .bind(eventId)
+        .first(),
+    ).toEqual({ start_time: now + 60_000, end_time: now + 100_000 });
+  });
+
+  it("reports a capacity constraint when registrations fill places during an admin update", async () => {
+    const eventId = "evt_concurrent_capacity_patch";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+    const token = await seedAdmin();
+    const barrier = pauseNextEventUpdate();
+    const reducingCapacity = updateEventAsAdmin(eventId, token, {
+      maxCapacity: 1,
+    });
+    try {
+      await barrier.paused;
+      expect((await register(eventId, "capacity-a@example.test")).status).toBe(
+        201,
+      );
+      expect((await register(eventId, "capacity-b@example.test")).status).toBe(
+        201,
+      );
+    } finally {
+      barrier.resume();
+    }
+    const response = await reducingCapacity;
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "CONFLICT", message: expect.stringContaining("Sức chứa") },
+    });
+    expect(await eventCounts(eventId)).toEqual({
+      currentRegistrations: 2,
+      registrations: 2,
+    });
+  });
+
+  it("formats analytics slots in Vietnam time independently of the runtime timezone", async () => {
+    const eventId = "evt_analytics_timezone";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+    const token = await seedAdmin();
+    const slot = Date.UTC(2026, 10, 6, 1, 15);
+    await env.DB.prepare(`INSERT INTO checkin_logs (id, event_id, staff_id, scanned_hash, scanned_at, scan_result)
+      VALUES (?, ?, ?, ?, ?, 'success')`)
+      .bind(
+        "log_analytics_timezone",
+        eventId,
+        adminIds[adminIds.length - 1],
+        "timezone-test-hash",
+        slot,
+      )
+      .run();
+    try {
+      const response = await exports.default.fetch(
+        `https://example.test/api/admin/events/${eventId}/analytics`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        timeSeries: [{ timeSlot: slot, formattedTime: "08:15", count: 1 }],
+      });
+    } finally {
+      await env.DB.prepare("DELETE FROM checkin_logs WHERE event_id = ?")
+        .bind(eventId)
+        .run();
+    }
   });
 
   it("rejects a one-sided time update that would put the end before the start", async () => {

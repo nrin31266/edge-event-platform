@@ -37,6 +37,10 @@ analytics queries. Better Auth uses the D1/Drizzle schema; public sign-up is blo
 Secrets remain server-side. The QR payload is an opaque token; only its SHA-256
 hash is stored in registrations.
 
+Ticket confirmations use Brevo's HTTPS API through the Worker's native `fetch`.
+An empty API key simulates delivery locally. Sender verification, configuration,
+and delivery checks are covered in [ticket email setup](../development/setup.md#ticket-email-with-brevo).
+
 See [backend design](backend-design.md) for API behavior and response contracts,
 [database schema](database-schema.md) for constraints and transaction rules, and
 [development setup](../development/setup.md) for Swagger and first-admin setup.

@@ -56,6 +56,10 @@ counts, screenshots, throughput, or security claims.
 Vitest runs `test/unit/` together with Worker integration tests. Current tests cover
 trim-before-validation and email HTML escaping/safe error handling. Extend these
 with focused tests as deterministic rules and analytics calculations grow.
+Email regressions also verify the Brevo request and `messageId` response, reject
+malformed success responses or a missing live sender, and confirm simulation
+does not call the network. The registration integration test uses test-only
+credentials and a mocked Brevo response; these checks do not prove real delivery.
 
 ## Integration tests
 
@@ -66,6 +70,47 @@ ticket claims, staff authentication, terminal event guards, and rollback when a
 success audit log cannot be written. They also check OpenAPI path parameters and
 the registration/ticket response contracts. Run them through `pnpm test:integration`
 or the full gate. Avoid assuming a plain Node test proves Workers compatibility.
+
+Event-update regressions pause the real D1 write while a competing request
+commits, then verify stale publish conflicts for both terminal states and correct
+time-constraint handling. Bootstrap fault injection verifies failed promotion
+removes the new user/credentials and permits retry. OpenAPI checks cover functional
+tags, bootstrap header security, admin list queries, and creation status codes.
+Email and analytics tests use a fixed UTC timestamp to verify Vietnam time output.
+
+API contract tests check direct resource/list responses, cancellation `204` with
+an empty body, compact error codes/details, malformed JSON, auth guards, API 404,
+and safe unexpected failures. Fault injection distinguishes real duplicate email/
+slug constraints from unrelated DB failures. Both demo scripts consume the same
+direct responses; Better Auth retains its native response/cookie/header behavior.
+
+The local-seed test alone applies the development fixture to an isolated D1
+database. It verifies both demo passwords through real Better Auth sign-in, role
+checks, session invalidation and reseeding without destroying edited events,
+registrations or counters. The shared migration setup does not seed accounts, so
+bootstrap tests still start without an admin. No local/remote user database is reset.
+
+For a local Swagger smoke check, open `/api/docs` and confirm nine expanded groups
+with operation details collapsed,
+no `default` group, filtering by group name/path, and working expand/collapse controls.
+In **Authorize**, use a dummy bootstrap credential and verify a bootstrap request
+sends `X-Bootstrap-Token` and receives `403`; never capture real credentials in
+screenshots or request logs. Verify the admin list query inputs and `201` creation
+responses are visible. This checks explorer behavior without creating a local admin.
+
+For a seeded, isolated local DB, also exercise Swagger sign-in with the public demo
+credentials, Authorize with the returned bearer token, and verify admin list access
+versus staff `403 FORBIDDEN`. Remove only the test browser's local cookies to check
+bearer authentication independently. Register a ticket, check it in as staff,
+verify duplicate scan `409 TICKET_ALREADY_USED`, and cancel a separate confirmed
+ticket with empty `204`. Try malformed JSON and invalid fields to verify error
+codes/details render; sign out and confirm `get-session` is `200 null`. Keep real
+tokens out of screenshots/logs. Use simulated email and temporary persistence,
+not the contributor's existing DB. This remains a manual smoke procedure.
+
+OpenAPI regression tests require JSON schemas for request bodies and every JSON
+success/error response, generated request constraints, native auth errors, and the
+correct session cookie name for HTTP/HTTPS auth environments.
 
 ## Cloud Evaluation (planned)
 

@@ -124,12 +124,9 @@ describe("ticket claim", () => {
 
     expect(validResponse.status).toBe(200);
     await expect(validResponse.json()).resolves.toMatchObject({
-      success: true,
-      data: {
-        id: ticket.registrationId,
-        ticketCode: ticket.ticketCode,
-        qrToken: ticket.rawToken,
-      },
+      id: ticket.registrationId,
+      ticketCode: ticket.ticketCode,
+      qrToken: ticket.rawToken,
     });
     expect(invalidResponse.status).toBe(404);
     expect(missingTokenResponse.status).toBe(400);
@@ -169,8 +166,7 @@ describe("check-in", () => {
     expect(firstResponse.status).toBe(200);
     expect(repeatResponse.status).toBe(409);
     await expect(repeatResponse.json()).resolves.toMatchObject({
-      success: false,
-      scanResult: "already_used",
+      error: { code: "TICKET_ALREADY_USED" },
     });
     expect(registration).toEqual({ status: "checked_in" });
     expect(logs.results).toEqual([
@@ -262,7 +258,8 @@ describe("registration cancellation", () => {
       .bind(ticket.registrationId)
       .first<{ status: string }>();
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
     expect(event).toEqual({ current_registrations: 0 });
     expect(registration).toEqual({ status: "cancelled" });
   });
@@ -348,7 +345,7 @@ describe("registration cancellation", () => {
       .bind(ticket.registrationId)
       .first<{ status: string }>();
 
-    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.status).toBe(204);
     expect(secondResponse.status).toBe(400);
     expect(event).toEqual({ current_registrations: 0 });
     expect(registration).toEqual({ status: "cancelled" });
@@ -375,7 +372,7 @@ describe("registration cancellation", () => {
     const responses = await Promise.all([cancel(), cancel()]);
     const statuses = responses.map((r) => r.status);
 
-    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 204)).toHaveLength(1);
     expect(statuses.filter((s) => s === 400)).toHaveLength(1);
 
     const event = await env.DB.prepare(

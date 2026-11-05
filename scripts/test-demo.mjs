@@ -21,10 +21,10 @@ assert(
 );
 
 const events = await requestJson("/api/events");
-const event = events.body?.data?.events?.[0];
+const event = events.body?.events?.find((event) => event.remainingSpots > 1);
 assert(
   event,
-  "No published seed event was found. Run pnpm db:prepare:local first.",
+  "No published event with at least two free places was found. Prepare local seed data first.",
 );
 
 const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -42,20 +42,20 @@ const registrationResult = await requestJson(
   },
 );
 assert(
-  registrationResult.response.status === 201 &&
-    registrationResult.body?.success,
+  registrationResult.response.status === 201,
   "Registration did not succeed.",
 );
 assert(
-  registrationResult.body?.data?.ticketCode,
+  registrationResult.body?.ticketCode,
   "Registration response did not include a ticket code.",
 );
 
 const ticket = await requestJson(
-  `/api/tickets/${registrationResult.body.data.ticketCode}?token=${registrationResult.body.data.rawToken}`,
+  `/api/tickets/${registrationResult.body.ticketCode}?token=${registrationResult.body.rawToken}`,
 );
 assert(
-  ticket.response.ok && ticket.body?.success,
+  ticket.response.ok &&
+    ticket.body?.ticketCode === registrationResult.body.ticketCode,
   "Ticket lookup did not succeed.",
 );
 
@@ -65,7 +65,8 @@ const duplicate = await requestJson(`/api/events/${event.id}/register`, {
   body: JSON.stringify(registration),
 });
 assert(
-  duplicate.response.status === 409,
+  duplicate.response.status === 409 &&
+    duplicate.body?.error?.code === "REGISTRATION_EXISTS",
   "Duplicate registration was accepted.",
 );
 

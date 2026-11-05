@@ -1,6 +1,6 @@
 # Thiết kế Chi tiết Backend, Database & Registration
 
-**Công nghệ:** Cloudflare Workers, Hono, Cloudflare D1, Drizzle ORM, Zod, Better Auth, Resend
+**Công nghệ:** Cloudflare Workers, Hono, Cloudflare D1, Drizzle ORM, Zod, Better Auth, Brevo
 
 ---
 
@@ -59,7 +59,8 @@ Lệnh này tự động cập nhật file `worker-configuration.d.ts`, cung c�
 ```typescript
 interface Env {
   DB: D1Database;
-  RESEND_API_KEY?: string;
+  BREVO_API_KEY: string;
+  BREVO_FROM_EMAIL: string;
 }
 ```
 
@@ -358,15 +359,15 @@ import { z } from "zod";
 
 // Schema đăng nhập Admin/Staff
 export const signInSchema = z.object({
-  email: z.string().email("Email không đúng định dạng").toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email("Email không đúng định dạng"),
   password: z.string().min(8, "Mật khẩu tối thiểu 8 ký tự"),
 });
 export type SignInInput = z.infer<typeof signInSchema>;
 
 // Schema cấp tài khoản Staff (Chỉ Admin được gọi)
 export const createStaffSchema = z.object({
-  name: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
-  email: z.string().email("Email không đúng định dạng").toLowerCase().trim(),
+  name: z.string().trim().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
+  email: z.string().trim().toLowerCase().email("Email không đúng định dạng"),
   password: z.string().min(8, "Mật khẩu ban đầu tối thiểu 8 ký tự"),
   role: z.literal("staff").default("staff"),
 });
@@ -459,32 +460,27 @@ Các endpoint xác thực được Better Auth quản lý dưới prefix `/api/a
 #### [PUBLIC] `POST /api/auth/sign-in/email`
 
 - **Mô tả:** Đăng nhập vào hệ thống dành cho Admin và Staff.
-- **Request Body:** Khớp với `signInSchema` (`{ email, password }`).
-- **Quy trình xử lý:**
-  1. Chuẩn hóa `email = email.trim().toLowerCase()`.
-  2. Tra cứu `users` theo email $\rightarrow$ Tìm bản ghi trong `accounts` liên kết với `user_id`.
-  3. Đối chiếu mã băm mật khẩu (bcrypt/argon2) trong `accounts.password`.
-  4. Nếu khớp: Sinh token phiên ngẫu nhiên `session_token`, ghi 1 bản ghi vào bảng `sessions` (kèm IP Address, User Agent và thời gian hết hạn).
-  5. Thiết lập Cookie `better-auth.session_token` (HttpOnly, Secure, SameSite=Lax).
-- **Response (200 OK):**
+- **Request Body:** `{ email, password }`, chuyển trực tiếp cho Better Auth.
+- **Xử lý:** Better Auth xác minh password hash, tạo session và trả cookie/header
+  của thư viện. Backend không chuyển đổi response auth sang error contract nghiệp vụ.
+- **Response (200 OK):** Ví dụ rút gọn của HTTP API (không phải wrapper của client SDK):
 
 ```json
 {
+  "redirect": false,
+  "token": "example-session-token",
   "user": {
     "id": "usr_admin_01",
-    "name": "Quản trị viên Hệ thống",
+    "name": "Local Admin",
     "email": "admin@example.com",
-    "role": "admin",
-    "emailVerified": true,
-    "createdAt": 1794680000000
-  },
-  "session": {
-    "id": "ses_9a1b2c3d",
-    "token": "tok_xxxx...",
-    "expiresAt": 1795284800000
+    "role": "admin"
   }
 }
 ```
+
+Response còn có các trường user do Better Auth quản lý; `url` chỉ có khi dùng
+callback URL. `Set-Cookie` do thư viện quyết định theo môi trường. Dùng `token`
+cho Swagger bearerAuth; không chép token thật vào tài liệu/log.
 
 ---
 
@@ -492,13 +488,14 @@ Các endpoint xác thực được Better Auth quản lý dưới prefix `/api/a
 
 - **Mô tả:** Đăng xuất khỏi hệ thống.
 - **Xử lý:** Hủy bản ghi phiên hiện tại trong CSDL (`DELETE FROM sessions WHERE token = ?`), xóa Cookie `better-auth.session_token`.
-- **Response (200 OK):** `{"success": true, "message": "Đăng xuất thành công"}`
+- **Response (200 OK):** `{"success": true}` (contract riêng của Better Auth)
 
 ---
 
 #### [AUTHENTICATED] `GET /api/auth/get-session`
 
 - **Mô tả:** Trả về thông tin danh tính và vai trò (`role`) của người dùng đang đăng nhập. Dùng cho Frontend React khởi tạo trạng thái Auth khi tải trang hoặc F5.
+- **Không có phiên:** Better Auth có thể trả `200` với body `null`; middleware nghiệp vụ vẫn trả `401 UNAUTHENTICATED` khi route yêu cầu đăng nhập.
 - **Response (200 OK):**
 
 ```json
@@ -511,7 +508,7 @@ Các endpoint xác thực được Better Auth quản lý dưới prefix `/api/a
   },
   "session": {
     "id": "ses_81726354",
-    "expiresAt": 1795284800000
+    "expiresAt": "2026-11-13T00:00:00.000Z"
   }
 }
 ```
@@ -547,44 +544,11 @@ Các endpoint xác thực được Better Auth quản lý dưới prefix `/api/a
 
 ### 4.4 Middlewares Xác thực & Phân quyền
 
-Mọi thao tác bảo vệ tài nguyên đều được quản lý bằng các Hono Middleware chạy ở tầng biên:
-
-```typescript
-// 1. Middleware kiểm tra đăng nhập (Authentication)
-export const authMiddleware = async (c: Context, next: Next) => {
-  const sessionToken =
-    getCookie(c, "better-auth.session_token") ||
-    c.req.header("Authorization")?.replace("Bearer ", "");
-
-  if (!sessionToken) {
-    return c.json({ success: false, error: "Yêu cầu đăng nhập" }, 401);
-  }
-
-  const sessionData = await getSessionFromDb(c.env.DB, sessionToken);
-  if (!sessionData || sessionData.session.expiresAt < Date.now()) {
-    return c.json({ success: false, error: "Phiên đăng nhập đã hết hạn" }, 401);
-  }
-
-  // Gắn danh tính đã xác minh vào ngữ cảnh của request
-  c.set("user", sessionData.user);
-  c.set("session", sessionData.session);
-  await next();
-};
-
-// 2. Middleware kiểm tra quyền hạn (Role-Based Authorization)
-export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
-  return async (c: Context, next: Next) => {
-    const user = c.get("user");
-    if (!user || !allowedRoles.includes(user.role)) {
-      return c.json(
-        { success: false, error: "Bạn không có quyền thực hiện thao tác này" },
-        403,
-      );
-    }
-    await next();
-  };
-};
-```
+`authMiddleware` gọi Better Auth `getSession` để xác minh cookie hoặc bearer
+session, rồi gắn user/session vào context. `requireRole` kiểm tra quyền ở server.
+Xem [implementation middleware](../../src/worker/middlewares/auth.ts); không tự
+đọc cookie hoặc truy vấn sessions thay Better Auth. Thiếu phiên trả
+`401 UNAUTHENTICATED`, thiếu quyền trả `403 FORBIDDEN` theo error contract bên dưới.
 
 - **Quy tắc bảo vệ endpoint:**
   - `POST /api/admin/events`, `PATCH /api/admin/events/:id`: Áp dụng `authMiddleware` + `requireRole(["admin"])`.
@@ -595,11 +559,51 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 
 ### 4.5 Danh sách Endpoints Nghiệp vụ Sự kiện & Đăng ký
 
-Các response nghiệp vụ dùng envelope `ApiResponse<T>` với payload nằm trong
-`data`. [Shared DTOs](../../src/shared/types/api.ts) là contract TypeScript:
+Các response nghiệp vụ trả payload trực tiếp, không có envelope `success/data`. [Shared DTOs](../../src/shared/types/api.ts) là contract TypeScript:
 `RegistrationData` cho phát hành vé, `TicketClaimData` cho xem lại vé. Hai router
 kiểm tra payload với `satisfies`; Swagger tại `/api/docs` mô tả hai response schema
 trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ liệu minh họa.
+
+#### Contract request/response và lỗi
+
+Request JSON giữ dạng phẳng. JSON hỏng trả `400 INVALID_JSON`; validation trả
+`400 VALIDATION_ERROR`. Tên/email ở schema do app quản lý được trim trước
+validation; password được giữ nguyên. Các resource trả object trực tiếp; danh sách
+staff trả array. Tạo mới dùng `201`; client kiểm tra HTTP status/`response.ok`.
+`GET /api/` và health success giữ contract riêng hiện có.
+
+Mọi lỗi nghiệp vụ (kể cả middleware, API 404 và D1 health) dùng `application/json`:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Dữ liệu không hợp lệ",
+    "details": [
+      { "path": "attendeeEmail", "message": "Email không đúng định dạng" }
+    ]
+  }
+}
+```
+
+`details` chỉ dành cho validation, gồm path/message, không chứa input hay cấu trúc
+Zod nội bộ. Client xử lý theo code, không parse message. Shared DTO `ApiErrorResponse`
+và `ApiErrorCode` là nguồn danh mục code; Swagger mô tả schema tương ứng.
+
+| HTTP | Code                                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------- |
+| 400  | `INVALID_JSON`, `VALIDATION_ERROR`, `BAD_REQUEST`, `TICKET_EVENT_MISMATCH`, `TICKET_CANCELLED`, `EVENT_NOT_OPEN` |
+| 401  | `UNAUTHENTICATED`                                                                                                |
+| 403  | `FORBIDDEN`                                                                                                      |
+| 404  | `NOT_FOUND`, `TICKET_INVALID`                                                                                    |
+| 409  | `CONFLICT`, `EVENT_FULL`, `REGISTRATION_EXISTS`, `TICKET_ALREADY_USED`                                           |
+| 500  | `INTERNAL_ERROR`                                                                                                 |
+
+Check-in dùng `error.code` thay `scanResult` ở HTTP response lỗi; enum audit trong
+D1 giữ nguyên. Chỉ constraint đã nhận diện chính xác mới thành lỗi nghiệp vụ;
+lỗi DB khác trả 500 an toàn, không lộ SQL/stack/credentials. `/api/auth/*` giữ
+response của Better Auth (thường `{ code, message }` khi lỗi); guard public signup
+trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được phép.
 
 #### [PUBLIC] `GET /api/events`
 
@@ -609,23 +613,25 @@ trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ li�
 
 ```json
 {
-  "success": true,
-  "data": {
-    "events": [
-      {
-        "id": "evt_cloud_2026",
-        "title": "Cloud Computing Summit 2026",
-        "slug": "cloud-summit-2026",
-        "location": "Hội trường Hall A",
-        "startTime": 1794686400000,
-        "endTime": 1794700800000,
-        "maxCapacity": 200,
-        "currentRegistrations": 145,
-        "remainingSpots": 55,
-        "isFull": false
-      }
-    ],
-    "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
+  "events": [
+    {
+      "id": "evt_cloud_2026",
+      "title": "Cloud Computing Summit 2026",
+      "slug": "cloud-summit-2026",
+      "location": "Hội trường Hall A",
+      "startTime": 1794686400000,
+      "endTime": 1794700800000,
+      "maxCapacity": 200,
+      "currentRegistrations": 145,
+      "remainingSpots": 55,
+      "isFull": false
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 1,
+    "totalPages": 1
   }
 }
 ```
@@ -653,18 +659,14 @@ trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ li�
 
 ```json
 {
-  "success": true,
-  "message": "Đăng ký thành công",
-  "data": {
-    "registrationId": "reg_example",
-    "ticketCode": "EVT-9K2A1",
-    "rawToken": "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
-    "claimUrl": "https://event.platform/ticket/EVT-9K2A1?token=tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
-    "attendeeName": "Nguyễn Văn A",
-    "attendeeEmail": "attendee@example.test",
-    "eventTitle": "Cloud Computing Summit 2026",
-    "startTime": 1794686400000
-  }
+  "registrationId": "reg_example",
+  "ticketCode": "EVT-9K2A1",
+  "rawToken": "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
+  "claimUrl": "https://event.platform/ticket/EVT-9K2A1?token=tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
+  "attendeeName": "Nguyễn Văn A",
+  "attendeeEmail": "attendee@example.test",
+  "eventTitle": "Cloud Computing Summit 2026",
+  "startTime": 1794686400000
 }
 ```
 
@@ -674,7 +676,7 @@ trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ li�
 
 - **Mô tả:** Tra cứu vé công khai mà **không cần đăng nhập tài khoản**.
 - **Xử lý:** Băm SHA-256 chuỗi `token` trên URL đối chiếu với `qr_token_hash` trong CSDL.
-- **Response (200):** `ApiResponse<TicketClaimData>`. `data` chứa `id`,
+- **Response (200):** `TicketClaimData`, chứa `id`,
   `ticketCode`, `attendeeName`, `attendeeEmail`, `status`, `checkedInAt`, `createdAt`,
   `qrToken` và object `event` (`id`, `title`, `slug`, `location`, `startTime`,
   `endTime`, `status`). `checkedInAt` có thể là `null`. Token để vẽ QR ở response
@@ -686,6 +688,7 @@ trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ li�
 #### [PUBLIC] `POST /api/events/:id/cancel-registration` (Hủy đăng ký an toàn)
 
 - **Request Body:** `{ attendeeEmail: string, ticketCode: string }`
+- **Response thành công:** `204 No Content`, không có body; không gọi `response.json()` khi status là `204`.
 - **Thuật toán:** Giảm capacity và hủy vé trong cùng batch, chỉ áp dụng cho vé
   `confirmed` khớp email/mã vé/sự kiện. Xem [quy tắc nguyên tử](database-schema.md#41-đảm-bảo-tính-nguyên-tử-khi-giữ-chỗ-và-tạo-đăng-ký).
 
@@ -699,7 +702,7 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 - **Mô tả:** Xem danh sách tất cả các sự kiện trong hệ thống (bao gồm cả `draft`, `published`, `completed`, `cancelled`).
 - **Query params:** `?status=all|draft|published|completed|cancelled&page=1&limit=10`.
-- **Response:** Trả về danh sách sự kiện kèm thông tin phân trang chuẩn `ApiResponse<{ events: [...], pagination: { ... } }>`.
+- **Response:** Trả về danh sách sự kiện kèm thông tin phân trang chuẩn `{ events: [...], pagination: { ... } }`.
 
 #### [ADMIN] `POST /api/admin/events`
 
@@ -716,10 +719,14 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 - **Request Body:** Khớp với `updateEventSchema`.
 - **Trạng thái cuối:** Event đã `cancelled` hoặc `completed` không được chuyển
   sang trạng thái khác, kể cả đi vòng qua `draft`.
+- **Cập nhật đồng thời:** UPDATE kiểm tra trạng thái đã đọc trong cùng câu lệnh
+  ghi; nếu trạng thái đã đổi thì trả `409` và yêu cầu tải lại. Response lấy từ
+  `RETURNING` của chính UPDATE. CHECK thời gian trả `400`, CHECK sức chứa trả `409`.
 
 #### [ADMIN] `GET /api/admin/events/:id/registrations`
 
 - **Mô tả:** Xem danh sách vé người tham gia của sự kiện (hỗ trợ phân trang).
+- **Response:** `{ registrations: [...], pagination: { ... } }`.
 
 #### [ADMIN] `GET /api/admin/events/:id/analytics`
 
@@ -728,6 +735,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
   1. `summary`: Các chỉ số tổng quan (Sức chứa `totalCapacity`, Đã đăng ký `totalRegistrations`, Đã vào cổng `totalCheckedIn`, Quét lỗi `totalFailedScans`, Tỷ lệ tham dự `attendanceRate %`, Tỷ lệ lấp đầy `occupancyRate %`).
   2. `timeSeries`: Vận tốc check-in gom nhóm theo khung 15 phút (cho Line/Bar Chart).
   3. `scanResults`: Thống kê phân loại kết quả quét `success`, `already_used`, `invalid_token`, `event_mismatch` (cho Pie Chart).
+- `timeSlot` giữ timestamp UTC; `formattedTime` hiển thị `HH:mm` theo
+  `Asia/Ho_Chi_Minh`. Email xác nhận cũng hiển thị thời gian theo múi giờ này,
+  độc lập với timezone của máy dev hoặc Worker runtime.
 
 ---
 
@@ -772,7 +782,7 @@ Thiết kế này được tối ưu sẵn làm giao diện bàn giao chuẩn m�
 flowchart TD
     subgraph Member2["MEMBER 2 (Backend & Database)"]
         Reg["Lưu bảng registrations:<br/>- ticket_code: 'EVT-9K2A1'<br/>- qr_token_hash: SHA256(raw_token)<br/>- status: 'confirmed'"]
-        Email["Gửi Secret Claim Link qua Resend:<br/>https://app/ticket/EVT-xxx?token=tkn_xxx"]
+        Email["Gửi Secret Claim Link qua Brevo:<br/>https://app/ticket/EVT-xxx?token=tkn_xxx"]
     end
 
     subgraph Member3["MEMBER 3 (QR & Check-in Flow)"]
