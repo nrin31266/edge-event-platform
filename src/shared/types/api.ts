@@ -15,17 +15,37 @@ export interface PaginatedResult<T> {
   };
 }
 
-export interface TicketClaimData {
+// POST /api/events/:id/register returns this one-time issuance payload.
+export interface RegistrationData {
+  registrationId: string;
   ticketCode: string;
   rawToken: string;
   claimUrl: string;
   attendeeName: string;
   attendeeEmail: string;
   eventTitle: string;
-  location: string;
   startTime: number;
-  endTime: number;
+}
+
+// GET /api/tickets/:ticketCode?token=... returns this ticket view.
+export interface TicketClaimData {
+  id: string;
+  ticketCode: string;
+  attendeeName: string;
+  attendeeEmail: string;
   status: "confirmed" | "checked_in" | "cancelled";
+  checkedInAt: number | null;
+  createdAt: number;
+  event: {
+    id: string;
+    title: string;
+    slug: string;
+    location: string;
+    startTime: number;
+    endTime: number;
+    status: "draft" | "published" | "completed" | "cancelled";
+  };
+  qrToken: string;
 }
 
 // ==========================================

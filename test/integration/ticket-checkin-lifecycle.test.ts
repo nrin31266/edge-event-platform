@@ -178,6 +178,62 @@ describe("check-in", () => {
       { scan_result: "already_used" },
     ]);
   });
+
+  it("rolls back a successful check-in when its audit log cannot be written", async () => {
+    const ticket = await seedTicketFixture();
+    const staffToken = await seedStaffSession();
+    const triggerName = `reject_success_log_${crypto.randomUUID().replaceAll("-", "")}`;
+
+    await env.DB.prepare(`
+      CREATE TRIGGER ${triggerName}
+      BEFORE INSERT ON checkin_logs
+      WHEN NEW.scan_result = 'success'
+      BEGIN
+        SELECT RAISE(ABORT, 'forced check-in audit failure');
+      END;
+    `).run();
+
+    try {
+      const response = await exports.default.fetch(
+        "https://example.test/api/check-in",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${staffToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            eventId: ticket.eventId,
+            rawToken: ticket.rawToken,
+          }),
+        },
+      );
+      const registration = await env.DB.prepare(
+        "SELECT status, checked_in_at, checked_in_by FROM registrations WHERE id = ?",
+      )
+        .bind(ticket.registrationId)
+        .first<{
+          checked_in_at: number | null;
+          checked_in_by: string | null;
+          status: string;
+        }>();
+      const logs = await env.DB.prepare(
+        "SELECT scan_result FROM checkin_logs WHERE registration_id = ?",
+      )
+        .bind(ticket.registrationId)
+        .all<{ scan_result: string }>();
+
+      expect(response.status).toBe(500);
+      expect(registration).toEqual({
+        status: "confirmed",
+        checked_in_at: null,
+        checked_in_by: null,
+      });
+      expect(logs.results).toEqual([]);
+    } finally {
+      await env.DB.prepare(`DROP TRIGGER IF EXISTS ${triggerName}`).run();
+    }
+  });
 });
 
 describe("registration cancellation", () => {

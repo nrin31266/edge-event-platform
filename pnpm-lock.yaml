@@ -17,6 +17,9 @@ importers:
       '@fontsource-variable/raleway':
         specifier: ^5.3.0
         version: 5.3.0
+      '@hono/swagger-ui':
+        specifier: ^0.6.2
+        version: 0.6.2(hono@4.11.1)
       '@remixicon/react':
         specifier: ^4.9.0
         version: 4.9.0(react@19.2.1)
@@ -1055,6 +1058,11 @@ packages:
 
   '@fontsource-variable/raleway@5.3.0':
     resolution: {integrity: sha512-aSV2k+V6Zz+od0dHpBOzkVxEzmgEdiXcxDfant39jLOx+T89dielQRrZylukwK3Fp+FY255gPqz67ruOfs1rqA==}
+
+  '@hono/swagger-ui@0.6.2':
+    resolution: {integrity: sha512-EDLlBS+LwpAhhh5K45YH85Yyk9GJuD2E7rKdjTZsBObksXaBz+8jPsen5XZqOS9unw6H1CDq0LKzp0c51K6lsA==}
+    peerDependencies:
+      hono: '>=4.0.0'
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -4453,6 +4461,10 @@ snapshots:
   '@floating-ui/utils@0.2.12': {}
 
   '@fontsource-variable/raleway@5.3.0': {}
+
+  '@hono/swagger-ui@0.6.2(hono@4.11.1)':
+    dependencies:
+      hono: 4.11.1
 
   '@img/colour@1.1.0': {}
 

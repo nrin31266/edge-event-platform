@@ -11,6 +11,7 @@ import {
   sha256Hex,
 } from "../utils/crypto";
 import { sendTicketConfirmationEmail } from "../services/email";
+import type { RegistrationData } from "../../shared/types/api";
 
 type RegistrationEnv = {
   Bindings: Env & {
@@ -182,7 +183,7 @@ registrationRoutes.post("/:id/register", async (c) => {
         attendeeEmail: data.attendeeEmail,
         eventTitle,
         startTime,
-      },
+      } satisfies RegistrationData,
     },
     201,
   );

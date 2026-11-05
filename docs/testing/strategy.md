@@ -7,9 +7,14 @@ client and Worker, and Wrangler deployment packaging with `--dry-run`.
 The GitHub workflow installs from the frozen lockfile and runs the same `pnpm check`.
 It contains no deployment step or Cloudflare production credentials.
 
-There is no project unit, integration, or E2E test suite yet. Vitest and Playwright
-are planned, not installed as project dependencies. A one-time browser smoke check
-is runtime evidence, not an automated regression suite or a production test.
+Worker/D1 integration tests cover authentication, event visibility and pagination,
+registration atomicity, ticket claims, check-in, and cancellation. They run through
+`pnpm check` in GitHub Actions. Playwright E2E testing remains planned.
+
+Unit tests cover registration input normalization and confirmation-email safety.
+The Node tooling test checks the local D1 reset helper using temporary directories.
+There is no automated E2E suite yet. A one-time browser smoke check is runtime
+evidence, not an automated regression suite or a production test.
 A successful local command does not establish a hosted CI run.
 
 ## Verification interface
@@ -46,18 +51,21 @@ manual browser verification. Do not infer rendered styling from a successful bui
 Record actual output and limitations in the PR or handoff. Do not fabricate test
 counts, screenshots, throughput, or security claims.
 
-## Planned unit tests
+## Unit tests
 
-Introduce Vitest when business logic or non-trivial utilities are implemented.
-Cover deterministic rules, input validation boundaries, ticket parsing/integrity,
-and analytics calculations. Use small tests that detect actual regressions.
+Vitest runs `test/unit/` together with Worker integration tests. Current tests cover
+trim-before-validation and email HTML escaping/safe error handling. Extend these
+with focused tests as deterministic rules and analytics calculations grow.
 
-## Planned integration tests
+## Integration tests
 
-Exercise Hono routes in a compatible Workers runtime, future D1 queries/migrations,
-server-side authorization, registration uniqueness, ticket validation, and atomic
-duplicate prevention. Test concurrent check-in attempts and failure behavior when
-those features exist. Avoid assuming a plain Node test proves Workers compatibility.
+The Cloudflare Vitest plugin applies migrations to isolated local D1 test databases
+and exercises the Hono Worker. Tests cover event visibility, registration capacity
+under concurrent requests, duplicate active emails, cancellation concurrency,
+ticket claims, staff authentication, terminal event guards, and rollback when a
+success audit log cannot be written. They also check OpenAPI path parameters and
+the registration/ticket response contracts. Run them through `pnpm test:integration`
+or the full gate. Avoid assuming a plain Node test proves Workers compatibility.
 
 ## Cloud Evaluation (planned)
 
@@ -82,7 +90,8 @@ Admin creates event → attendee registers → QR ticket generated
 → analytics reflects attendance
 ```
 
-This flow is planned and cannot be tested yet. Include negative authorization,
+The backend is available; the corresponding product UI and automated browser flow
+remain planned. Include negative authorization,
 invalid tickets, mobile interactions, and accessibility for implemented workflows.
 Keep test data isolated from remote/production resources.
 

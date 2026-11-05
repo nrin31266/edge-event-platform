@@ -38,22 +38,53 @@ checkinRoutes.post(
     const now = Date.now();
 
     // BƯỚC 1: Thực thi câu UPDATE có điều kiện khắt khe
-    const updateResult = await c.env.DB.prepare(`
-    UPDATE registrations
-    SET
-      status = 'checked_in',
-      checked_in_at = ?,
-      checked_in_by = ?,
-      updated_at = ?
-    WHERE qr_token_hash = ?
-      AND status = 'confirmed'
-      AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
-  `)
-      .bind(now, staffId, now, tokenHash, eventId)
-      .run();
+    const successLogId = `chk_${crypto.randomUUID().slice(0, 8)}`;
+    let checkinChanged = false;
+
+    try {
+      const [updateResult] = await c.env.DB.batch([
+        c.env.DB.prepare(`
+            UPDATE registrations
+            SET
+              status = 'checked_in',
+              checked_in_at = ?,
+              checked_in_by = ?,
+              updated_at = ?
+            WHERE qr_token_hash = ?
+              AND status = 'confirmed'
+              AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
+          `).bind(now, staffId, now, tokenHash, eventId),
+        c.env.DB.prepare(`
+            INSERT INTO checkin_logs (
+              id, event_id, registration_id, scanned_hash, staff_id, scan_result, scanned_at
+            )
+            SELECT ?, ?, id, ?, ?, 'success', ?
+            FROM registrations
+            WHERE qr_token_hash = ?
+              AND event_id = ?
+              AND status = 'checked_in'
+              AND changes() = 1
+            `).bind(
+          successLogId,
+          eventId,
+          tokenHash,
+          staffId,
+          now,
+          tokenHash,
+          eventId,
+        ),
+      ]);
+      checkinChanged = updateResult.meta.changes === 1;
+    } catch {
+      console.error(JSON.stringify({ event: "checkin_transaction_failed" }));
+      return c.json(
+        { success: false, error: "Không thể hoàn tất check-in" },
+        500,
+      );
+    }
 
     // BƯỚC 2: Phân nhánh dựa trên kết quả thay đổi thực tế
-    if (updateResult.meta.changes === 1) {
+    if (checkinChanged) {
       // Tìm thông tin vé vừa check-in để lấy registrationId
       const regResult = await db
         .select({
@@ -66,19 +97,7 @@ checkinRoutes.post(
         .limit(1);
 
       const reg = regResult[0];
-      const logId = `chk_${crypto.randomUUID().slice(0, 8)}`;
-
       // Ghi log kiểm toán THÀNH CÔNG
-      await db.insert(checkinLogs).values({
-        id: logId,
-        eventId,
-        registrationId: reg?.id ?? null,
-        scannedHash: tokenHash,
-        staffId,
-        scanResult: "success",
-        scannedAt: now,
-      });
-
       return c.json({
         success: true,
         message: "Check-in thành công!",

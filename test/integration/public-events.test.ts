@@ -80,3 +80,17 @@ describe("public event detail", () => {
     });
   });
 });
+
+describe("public event pagination", () => {
+  it("rejects non-integer page and limit parameters", async () => {
+    const invalidPage = await exports.default.fetch(
+      "https://example.test/api/events?page=abc",
+    );
+    const invalidLimit = await exports.default.fetch(
+      "https://example.test/api/events?limit=1.5",
+    );
+
+    expect(invalidPage.status).toBe(400);
+    expect(invalidLimit.status).toBe(400);
+  });
+});

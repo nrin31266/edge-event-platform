@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exports } from "cloudflare:workers";
+import type { ApiResponse, RegistrationData } from "../../src/shared/types/api";
 
 const now = 1_800_000_000_000;
 const eventIds: string[] = [];
@@ -138,6 +139,91 @@ afterEach(async () => {
 });
 
 describe("atomic registration", () => {
+  it("issues a registration payload whose token can retrieve the documented ticket view", async () => {
+    const eventId = "evt_ticket_response_contract";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+    const response = await register(eventId, "contract@example.test");
+    const body = (await response.json()) as ApiResponse<RegistrationData>;
+
+    expect(response.status).toBe(201);
+    expect(body.data).toEqual({
+      registrationId: expect.stringMatching(/^reg_/),
+      ticketCode: expect.stringMatching(/^EVT-/),
+      rawToken: expect.stringMatching(/^tkn_/),
+      claimUrl: expect.stringContaining("/ticket/EVT-"),
+      attendeeName: "Atomicity Attendee",
+      attendeeEmail: "contract@example.test",
+      eventTitle: "Atomicity test event",
+      startTime: now + 60_000,
+    });
+    if (!body.data) throw new Error("Missing registration response data");
+    const { registrationId, ticketCode, rawToken, claimUrl } = body.data;
+    const claimLink = new URL(claimUrl);
+    expect(claimLink.pathname).toBe(`/ticket/${ticketCode}`);
+    expect(claimLink.searchParams.get("token")).toBe(rawToken);
+
+    const claim = await exports.default.fetch(
+      `https://example.test/api/tickets/${ticketCode}?token=${encodeURIComponent(rawToken)}`,
+    );
+    expect(claim.status).toBe(200);
+    await expect(claim.json()).resolves.toEqual({
+      success: true,
+      data: {
+        id: registrationId,
+        ticketCode,
+        attendeeName: "Atomicity Attendee",
+        attendeeEmail: "contract@example.test",
+        status: "confirmed",
+        checkedInAt: null,
+        createdAt: expect.any(Number),
+        qrToken: rawToken,
+        event: {
+          id: eventId,
+          title: "Atomicity test event",
+          slug: `atomicity-${eventId}`,
+          location: "Test venue",
+          startTime: now + 60_000,
+          endTime: now + 120_000,
+          status: "published",
+        },
+      },
+    });
+  });
+
+  it("rejects a whitespace-only name without creating a ticket or reserving capacity", async () => {
+    const eventId = "evt_blank_attendee_name";
+    await seedEvent({ id: eventId, maxCapacity: 2 });
+
+    const response = await exports.default.fetch(
+      `https://example.test/api/events/${eventId}/register`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attendeeName: "  ",
+          attendeeEmail: "blank-name@example.test",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(400);
+    expect(await eventCounts(eventId)).toEqual({
+      currentRegistrations: 0,
+      registrations: 0,
+    });
+  });
+
+  it("rejects invalid pagination on the admin event list", async () => {
+    const token = await seedAdmin();
+
+    const response = await exports.default.fetch(
+      "https://example.test/api/admin/events?limit=abc",
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    expect(response.status).toBe(400);
+  });
+
   it("uses one D1 batch for the registration insert and capacity increment", async () => {
     const eventId = "evt_batch_registration";
     await seedEvent({ id: eventId, maxCapacity: 2 });
@@ -208,6 +294,26 @@ describe("atomic registration", () => {
     });
 
     expect(response.status).toBe(409);
+  });
+
+  it("does not allow a terminal event to be reopened through draft", async () => {
+    const eventId = "evt_terminal_draft_bypass";
+    await seedEvent({ id: eventId, maxCapacity: 2, status: "cancelled" });
+    const token = await seedAdmin();
+
+    const draftResponse = await updateEventAsAdmin(eventId, token, {
+      status: "draft",
+    });
+    const publishResponse = await updateEventAsAdmin(eventId, token, {
+      status: "published",
+    });
+    const event = await env.DB.prepare("SELECT status FROM events WHERE id = ?")
+      .bind(eventId)
+      .first<{ status: string }>();
+
+    expect(draftResponse.status).toBe(409);
+    expect(publishResponse.status).toBe(409);
+    expect(event).toEqual({ status: "cancelled" });
   });
 
   it("rejects a one-sided time update that would put the end before the start", async () => {

@@ -68,4 +68,36 @@ describe("sendTicketConfirmationEmail", () => {
       JSON.stringify({ event: "ticket_email_delivery_failed" }),
     );
   });
+
+  it("escapes attendee and event text before sending HTML to Resend", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ id: "email_123" }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await sendTicketConfirmationEmail(
+      {
+        ...emailParams,
+        attendeeName: '<a href="https://evil.test">Verify account</a>',
+        eventTitle: "Summer <Launch> & Friends",
+      },
+      "test-api-key",
+    );
+
+    expect(result).toEqual({ success: true, id: "email_123" });
+
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const email = JSON.parse(String(request.body)) as {
+      subject: string;
+      html: string;
+    };
+    expect(email.html).toContain(
+      "&lt;a href=&quot;https://evil.test&quot;&gt;Verify account&lt;/a&gt;",
+    );
+    expect(email.html).not.toContain('<a href="https://evil.test">');
+    expect(email.html).toContain("Summer &lt;Launch&gt; &amp; Friends");
+    expect(email.subject).toContain("Summer <Launch> & Friends");
+  });
 });

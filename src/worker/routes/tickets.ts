@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { eq, and } from "drizzle-orm";
 import { getDb, registrations, events } from "../db";
 import { sha256Hex } from "../utils/crypto";
+import type { TicketClaimData } from "../../shared/types/api";
 
 export const ticketRoutes = new Hono<{ Bindings: Env }>();
 
@@ -71,6 +72,6 @@ ticketRoutes.get("/:ticketCode", async (c) => {
     data: {
       ...ticket,
       qrToken: token, // Trả lại token để Frontend có thể trực tiếp render QR nếu cần
-    },
+    } satisfies TicketClaimData,
   });
 });

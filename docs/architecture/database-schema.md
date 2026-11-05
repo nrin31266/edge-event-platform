@@ -289,58 +289,28 @@ Bảng `users` chỉ phục vụ **Admin** và **Staff**. Mật khẩu băm đư
 
 ### 4.1 Đảm bảo tính nguyên tử khi Giữ chỗ và Tạo đăng ký
 
-- **Vấn đề Race Condition tiềm ẩn:** Nếu thực hiện tạo bản ghi đăng ký trước rồi mới tăng bộ đếm sau, trong trường hợp chỉ còn 1 chỗ trống, 2 request đồng thời có thể cùng đọc trạng thái cũ và cùng tạo thành công 2 bản đăng ký. Khi câu lệnh tăng counter thứ 2 chạy, constraint `current_registrations <= max_capacity` sẽ chặn tăng counter, nhưng **2 bản đăng ký đã tồn tại trong database** (gây overbooking).
-- **Quy trình chuẩn mực (Atomic Reservation First):**
-  1. **Bước 1: Giữ chỗ có điều kiện nguyên tử (Atomic Counter Increment):**
+- **Rủi ro:** Nếu INSERT registration và tăng capacity commit độc lập, request
+  đồng thời hoặc lỗi giữa hai statement có thể làm lệch số vé và bộ đếm.
+- **Đăng ký:** [Registration router](../../src/worker/routes/registrations.ts)
+  gửi hai prepared statement trong cùng `D1Database.batch()`:
+  1. `INSERT ... SELECT ... WHERE EXISTS` chỉ tạo registration khi event đang
+     `published` và `current_registrations < max_capacity`.
+  2. UPDATE chỉ tăng counter khi registration mới tồn tại và event còn chỗ.
+     Cả hai statement phải đổi đúng một dòng để request thành công.
+     Nếu unique constraint hoặc statement nào thất bại, D1 rollback toàn bộ batch;
+     không dùng compensating UPDATE ở request riêng.
+- **Hủy đăng ký:** Trong một batch, UPDATE event giảm counter chỉ khi tìm thấy
+  vé `confirmed` khớp event/email/ticket code và counter dương. UPDATE registration
+  liền sau chỉ chuyển vé sang `cancelled` khi `changes() = 1`. Không đảo thứ tự
+  hoặc chèn DML giữa hai statement. Vì cùng transaction, hủy lặp hoặc hủy đồng
+  thời không trả chỗ nhiều lần.
+- **Check-in:** Quy tắc UPDATE vé và success audit log cùng transaction được
+  mô tả tại [backend design](backend-design.md#46-endpoint-soát-vé-và-audit-nguyên-tử).
 
-     ```sql
-     UPDATE events
-     SET current_registrations = current_registrations + 1, updated_at = ?
-     WHERE id = ?
-       AND status = 'published'
-       AND current_registrations < max_capacity;
-     ```
-  2. **Bước 2: Kiểm tra kết quả giữ chỗ:**
-     - Nếu `meta.changes === 0`: Lập tức ngắt luồng và trả về `409 Conflict: Sự kiện đã hết chỗ hoặc chưa công bố`. Không có bản đăng ký nào được tạo.
-     - Nếu `meta.changes === 1`: Đã giữ chỗ thành công! Tiếp tục thực thi `INSERT INTO registrations (...)`.
-  3. **Bước 3: Hoàn tác counter nếu tạo đăng ký thất bại (Compensating Transaction):**
-     - Nếu câu lệnh `INSERT INTO registrations` bị lỗi (ví dụ: vi phạm Partial Unique Index do trùng email):
-       Worker bắt lỗi trong khối `catch` và hoàn tác bộ đếm ngay lập tức:
-
-       ```sql
-       UPDATE events
-       SET current_registrations = current_registrations - 1, updated_at = ?
-       WHERE id = ?;
-       ```
-
-- **Quy trình Hủy đăng ký an toàn (Cancellation):**
-  - Chạy lệnh cập nhật trạng thái vé:
-
-    ```sql
-    UPDATE registrations
-    SET status = 'cancelled', updated_at = ?
-    WHERE id = ? AND status = 'confirmed';
-    ```
-  - **Chỉ khi `meta.changes === 1`** (chứng tỏ thực sự chuyển từ `confirmed` sang `cancelled`, không phải request spam hủy lần 2):
-    Mới thực thi giảm bộ đếm sự kiện:
-
-    ```sql
-    UPDATE events
-    SET current_registrations = current_registrations - 1, updated_at = ?
-    WHERE id = ?;
-    ```
-
-    _Đảm bảo một vé bị gửi nhiều request hủy cũng không bao giờ làm giảm counter quá số lần cho phép._
-
----
-
-> **Cập nhật implementation (Pha 3):** Luồng giữ chỗ và tạo đăng ký hiện được
-> gửi trong một `D1Database.batch()` transaction, không còn là hai request D1
-> độc lập với compensating rollback. Statement đầu chỉ tạo registration khi
-> event đang `published` và còn chỗ; statement sau chỉ tăng counter khi
-> registration vừa tạo tồn tại. Nếu partial unique index hoặc statement nào
-> thất bại, D1 rollback toàn bộ batch. Luồng hủy đăng ký cũng batch việc trả chỗ
-> và chuyển trạng thái `cancelled` để hai thay đổi không thể commit riêng rẽ.
+[D1 batch API](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+đảm bảo rollback toàn bộ chuỗi nếu có statement thất bại. Các integration test
+chạy trên Workers/D1 cục bộ kiểm tra giữ chỗ đồng thời, trùng email, hủy đồng thời
+và rollback khi ghi check-in audit log lỗi.
 
 ### 4.2 Partial Unique Index: Hỗ trợ Đăng ký lại sau khi Hủy
 

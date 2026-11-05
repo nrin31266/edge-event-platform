@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { and, count, desc, eq } from "drizzle-orm";
 import { getDb, events } from "../db";
+import { parsePagination } from "../utils/pagination";
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
@@ -26,9 +27,21 @@ function toPublicEvent(event: typeof events.$inferSelect) {
 // ==========================================
 eventRoutes.get("/", async (c) => {
   const db = getDb(c.env.DB);
-  const page = Math.max(1, Number(c.req.query("page") || "1"));
-  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") || "10")));
-  const offset = (page - 1) * limit;
+  const pagination = parsePagination(
+    c.req.query("page"),
+    c.req.query("limit"),
+    {
+      defaultLimit: 10,
+      maxLimit: 50,
+    },
+  );
+  if (!pagination) {
+    return c.json(
+      { success: false, error: "page và limit phải là số nguyên dương" },
+      400,
+    );
+  }
+  const { page, limit, offset } = pagination;
 
   // Đếm tổng số sự kiện published
   const totalResult = await db

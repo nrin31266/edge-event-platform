@@ -8,6 +8,7 @@ import {
   updateEventSchema,
 } from "../../shared/schemas/event";
 import { createStaffSchema } from "../../shared/schemas/auth";
+import { parsePagination } from "../utils/pagination";
 import type { AppEnv } from "../types";
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -21,9 +22,21 @@ adminRoutes.use("*", authMiddleware, requireRole(["admin"]));
 adminRoutes.get("/events", async (c) => {
   const db = getDb(c.env.DB);
   const statusParam = c.req.query("status") || "all";
-  const page = Math.max(1, Number(c.req.query("page") || "1"));
-  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") || "10")));
-  const offset = (page - 1) * limit;
+  const pagination = parsePagination(
+    c.req.query("page"),
+    c.req.query("limit"),
+    {
+      defaultLimit: 10,
+      maxLimit: 50,
+    },
+  );
+  if (!pagination) {
+    return c.json(
+      { success: false, error: "page và limit phải là số nguyên dương" },
+      400,
+    );
+  }
+  const { page, limit, offset } = pagination;
 
   const validStatuses = [
     "draft",
@@ -261,9 +274,10 @@ adminRoutes.patch("/events/:id", async (c) => {
     }
 
     if (
-      data.status === "published" &&
       (currentEvent.status === "cancelled" ||
-        currentEvent.status === "completed")
+        currentEvent.status === "completed") &&
+      data.status !== undefined &&
+      data.status !== currentEvent.status
     ) {
       return c.json(
         {
@@ -315,12 +329,21 @@ adminRoutes.patch("/events/:id", async (c) => {
 adminRoutes.get("/events/:id/registrations", async (c) => {
   const db = getDb(c.env.DB);
   const eventId = c.req.param("id");
-  const page = Math.max(1, Number(c.req.query("page") || "1"));
-  const limit = Math.min(
-    100,
-    Math.max(1, Number(c.req.query("limit") || "20")),
+  const pagination = parsePagination(
+    c.req.query("page"),
+    c.req.query("limit"),
+    {
+      defaultLimit: 20,
+      maxLimit: 100,
+    },
   );
-  const offset = (page - 1) * limit;
+  if (!pagination) {
+    return c.json(
+      { success: false, error: "page và limit phải là số nguyên dương" },
+      400,
+    );
+  }
+  const { page, limit, offset } = pagination;
 
   // Đếm tổng số đăng ký
   const totalResult = await db

@@ -11,7 +11,7 @@
 Cloudflare D1 là cơ sở dữ liệu quan hệ SQL Serverless phân tán xây dựng trên nhân **SQLite**:
 
 - **Không tốn tài nguyên duy trì kết nối:** Không sử dụng kết nối TCP Socket liên tục như MySQL/PostgreSQL truyền thống, loại bỏ hoàn toàn bài toán phức tạp về hồ chứa kết nối trong môi trường Serverless.
-- **Không độ trễ khởi động:** D1 được tích hợp trực tiếp vào runtime V8 Isolate của Cloudflare Workers, phản hồi truy vấn tức thì.
+- **Truy cập qua binding:** Worker gọi D1 qua `env.DB`; database có vị trí thực thi riêng. Binding không loại bỏ độ trễ mạng hay thời gian truy vấn. Xem [D1 data location](https://developers.cloudflare.com/d1/configuration/data-location/) và [D1 binding API](https://developers.cloudflare.com/d1/worker-api/d1-database/).
 - **Tách biệt Tính toán và Lưu trữ:**
   - Worker chạy phân tán tại hơn 300 trạm Edge trên toàn cầu.
   - Dữ liệu D1 được đặt tại một Primary Region cố định.
@@ -252,7 +252,7 @@ _Bắt buộc kích hoạt khóa ngoại:_ `PRAGMA foreign_keys = ON;`
 
 | Tên Index                         | Bảng & Cột                                | Mục đích tối ưu                                                                                                                               |
 | :-------------------------------- | :---------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idx_registrations_qr_token_hash` | `registrations(qr_token_hash)` _(UNIQUE)_ | **Phục vụ Check-in (Member 3):** Tìm kiếm vé khi camera quét với độ phức tạp **$O(1)$**, phản hồi $< 50ms$.                                   |
+| `idx_registrations_qr_token_hash` | `registrations(qr_token_hash)` _(UNIQUE)_ | **Phục vụ Check-in (Member 3):** Tra cứu bằng index duy nhất thay vì quét toàn bảng. Độ trễ thực tế cần đo với workload và môi trường cụ thể. |
 | `idx_checkin_logs_event_time`     | `checkin_logs(event_id, scanned_at)`      | **Phục vụ Analytics (Member 4):** Gom nhóm dữ liệu theo khung thời gian (Time-series) để vẽ biểu đồ Recharts mà không phải quét toàn bộ bảng. |
 | `idx_events_status_start_time`    | `events(status, start_time)`              | Tối ưu trang chủ lọc danh sách sự kiện mở (`published`) theo ngày diễn ra.                                                                    |
 | `idx_sessions_token`              | `sessions(token)` _(UNIQUE)_              | Xác thực phiên làm việc nội bộ của Admin/Staff mỗi request.                                                                                   |
@@ -294,7 +294,7 @@ Dự án áp dụng thư viện **Better Auth** với D1/Drizzle Adapter chạy 
    - Trường `role` trong bảng `users` được kiểm soát hoàn toàn bởi Server (`input: false` từ phía client thông thường).
    - Database bảo vệ bằng ràng buộc: `CONSTRAINT check_user_role CHECK (role IN ('admin', 'staff'))`. Client không bao giờ được phép tự truyền quyền `admin` khi đăng ký.
 4. **Khởi tạo Tài khoản Admin Đầu tiên (Bootstrapping):**
-   - Tài khoản Admin đầu tiên (`admin@example.com`) được nạp trực tiếp qua file migration seed `drizzle/seed.sql`.
+   - Local fixture nằm trong `scripts/fixtures/local-d1-seed.sql`, không áp dụng lên remote. Quy trình khởi tạo admin staging bằng Better Auth được mô tả tại [development setup](../development/setup.md#api-documentation-and-staging-bootstrap).
    - Hệ thống **tắt hoàn toàn tính năng đăng ký công khai (Public Sign-up)** cho tài khoản quản trị. Tài khoản Staff mới chỉ có thể được tạo bởi Admin đã đăng nhập.
 
 #### Hiện thực hóa Better Auth trên Cloudflare Workers (`src/worker/auth.ts`):
@@ -417,12 +417,12 @@ export type CreateEventInput = z.infer<typeof createEventSchema>;
 import { z } from "zod";
 
 export const registerEventSchema = z.object({
-  attendeeName: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
+  attendeeName: z.string().trim().min(2, "Họ tên tối thiểu 2 ký tự").max(50),
   attendeeEmail: z
     .string()
-    .email("Email không đúng định dạng")
+    .trim()
     .toLowerCase()
-    .trim(),
+    .email("Email không đúng định dạng"),
   attendeePhone: z
     .string()
     .regex(/^[0-9+ ]{8,15}$/, "Số điện thoại không hợp lệ")
@@ -595,6 +595,12 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 
 ### 4.5 Danh sách Endpoints Nghiệp vụ Sự kiện & Đăng ký
 
+Các response nghiệp vụ dùng envelope `ApiResponse<T>` với payload nằm trong
+`data`. [Shared DTOs](../../src/shared/types/api.ts) là contract TypeScript:
+`RegistrationData` cho phát hành vé, `TicketClaimData` cho xem lại vé. Hai router
+kiểm tra payload với `satisfies`; Swagger tại `/api/docs` mô tả hai response schema
+trong `/api/openapi.json`. Token trong ví dụ dưới đây chỉ là dữ liệu minh họa.
+
 #### [PUBLIC] `GET /api/events`
 
 - **Mô tả:** Lấy danh sách sự kiện mở đăng ký (`status = 'published'`).
@@ -603,21 +609,24 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 
 ```json
 {
-  "events": [
-    {
-      "id": "evt_cloud_2026",
-      "title": "Cloud Computing Summit 2026",
-      "slug": "cloud-summit-2026",
-      "location": "Hội trường Hall A",
-      "startTime": 1794686400000,
-      "endTime": 1794700800000,
-      "maxCapacity": 200,
-      "currentRegistrations": 145,
-      "remainingSpots": 55,
-      "isFull": false
-    }
-  ],
-  "pagination": { "page": 1, "limit": 10, "total": 1 }
+  "success": true,
+  "data": {
+    "events": [
+      {
+        "id": "evt_cloud_2026",
+        "title": "Cloud Computing Summit 2026",
+        "slug": "cloud-summit-2026",
+        "location": "Hội trường Hall A",
+        "startTime": 1794686400000,
+        "endTime": 1794700800000,
+        "maxCapacity": 200,
+        "currentRegistrations": 145,
+        "remainingSpots": 55,
+        "isFull": false
+      }
+    ],
+    "pagination": { "page": 1, "limit": 10, "total": 1, "totalPages": 1 }
+  }
 }
 ```
 
@@ -633,37 +642,12 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 #### [PUBLIC] `POST /api/events/:id/register`
 
 - **Request Body:** Khớp với `registerEventSchema`.
-- **Thuật toán Giữ chỗ trước & Tạo vé (Atomic Reservation First):**
-  1. **Bước 1 — Tăng bộ đếm giữ chỗ có điều kiện nguyên tử:**
-
-     ```sql
-     UPDATE events
-     SET current_registrations = current_registrations + 1, updated_at = ?
-     WHERE id = ?
-       AND status = 'published'
-       AND current_registrations < max_capacity;
-     ```
-
-  2. **Bước 2 — Kiểm tra kết quả giữ chỗ:**
-     - Nếu `meta.changes === 0`: Lập tức ngắt luồng và trả về `409 Conflict: Sự kiện đã hết chỗ hoặc chưa công bố`. Không có bản đăng ký nào được tạo.
-     - Nếu `meta.changes === 1`: Đã giữ chỗ thành công!
-  3. **Bước 3 — Tạo bản ghi đăng ký:**
-     - Sinh `ticketCode`: `"EVT-" + nanoid(5).toUpperCase()`.
-     - Sinh `rawToken`: `"tkn_" + crypto.randomUUID()`.
-     - Tính `qrTokenHash`: `SHA-256(rawToken)`.
-     - Thực thi câu lệnh `INSERT INTO registrations (...)`.
-  4. **Bước 4 — Hoàn tác nếu INSERT thất bại (Compensating Transaction):**
-     - Nếu câu lệnh INSERT gặp lỗi (trùng active email do partial index): Khối `catch` lập tức thực hiện hoàn tác bộ đếm:
-
-       ```sql
-       UPDATE events SET current_registrations = current_registrations - 1 WHERE id = ?;
-       ```
-
-       Trả về `409 Conflict: Email này đã đăng ký tham gia sự kiện`.
-
-  5. **Bước 5 — Gửi Email xác nhận qua Resend:**
-     - Gửi email chứa đường link vé cá nhân:  
-       `https://event.platform/ticket/EVT-9K2A1?token=tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca`
+- **Thuật toán:** Chuẩn hóa input, sinh mã vé và opaque token, lưu SHA-256 của
+  token. Tạo registration và tăng capacity trong cùng một D1 batch transaction;
+  xem [quy tắc nguyên tử](database-schema.md#41-đảm-bảo-tính-nguyên-tử-khi-giữ-chỗ-và-tạo-đăng-ký).
+  Event không tồn tại trả `404`, không `published` trả `400`, hết chỗ hoặc trùng
+  active email trả `409`. Email được gửi sau khi transaction commit; các giá trị
+  người dùng được escape trước khi nội suy HTML.
 
 - **Response (201 Created):**
 
@@ -671,11 +655,13 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 {
   "success": true,
   "message": "Đăng ký thành công",
-  "ticket": {
+  "data": {
+    "registrationId": "reg_example",
     "ticketCode": "EVT-9K2A1",
     "rawToken": "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
     "claimUrl": "https://event.platform/ticket/EVT-9K2A1?token=tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
     "attendeeName": "Nguyễn Văn A",
+    "attendeeEmail": "attendee@example.test",
     "eventTitle": "Cloud Computing Summit 2026",
     "startTime": 1794686400000
   }
@@ -688,6 +674,11 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 
 - **Mô tả:** Tra cứu vé công khai mà **không cần đăng nhập tài khoản**.
 - **Xử lý:** Băm SHA-256 chuỗi `token` trên URL đối chiếu với `qr_token_hash` trong CSDL.
+- **Response (200):** `ApiResponse<TicketClaimData>`. `data` chứa `id`,
+  `ticketCode`, `attendeeName`, `attendeeEmail`, `status`, `checkedInAt`, `createdAt`,
+  `qrToken` và object `event` (`id`, `title`, `slug`, `location`, `startTime`,
+  `endTime`, `status`). `checkedInAt` có thể là `null`. Token để vẽ QR ở response
+  này là `qrToken`; `rawToken` và `claimUrl` thuộc response đăng ký ban đầu.
 - **Ý nghĩa:** Người dùng mở link từ email, **bấm F5 bao nhiêu lần cũng không mất vé** vì token luôn nằm trên URL. Client dùng token này để tự vẽ mã QR bằng thư viện `qrcode`.
 
 ---
@@ -695,21 +686,8 @@ export const requireRole = (allowedRoles: ("admin" | "staff")[]) => {
 #### [PUBLIC] `POST /api/events/:id/cancel-registration` (Hủy đăng ký an toàn)
 
 - **Request Body:** `{ attendeeEmail: string, ticketCode: string }`
-- **Thuật toán trừ bộ đếm an toàn:**
-  1. Thực thi đổi trạng thái vé:
-
-     ```sql
-     UPDATE registrations
-     SET status = 'cancelled', updated_at = ?
-     WHERE event_id = ? AND attendee_email = ? AND ticket_code = ? AND status = 'confirmed';
-     ```
-
-  2. **Chỉ khi `meta.changes === 1`** (vé thực sự chuyển từ `confirmed` sang `cancelled`, không phải request spam hủy lần 2):
-     Mới thực thi giảm bộ đếm sự kiện:
-
-     ```sql
-     UPDATE events SET current_registrations = current_registrations - 1, updated_at = ? WHERE id = ?;
-     ```
+- **Thuật toán:** Giảm capacity và hủy vé trong cùng batch, chỉ áp dụng cho vé
+  `confirmed` khớp email/mã vé/sự kiện. Xem [quy tắc nguyên tử](database-schema.md#41-đảm-bảo-tính-nguyên-tử-khi-giữ-chỗ-và-tạo-đăng-ký).
 
 ---
 
@@ -736,6 +714,8 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 - **Mô tả:** Cập nhật thông tin sự kiện hoặc thay đổi trạng thái sự kiện (Ví dụ: từ `draft` sang `published`).
 - **Request Body:** Khớp với `updateEventSchema`.
+- **Trạng thái cuối:** Event đã `cancelled` hoặc `completed` không được chuyển
+  sang trạng thái khác, kể cả đi vòng qua `draft`.
 
 #### [ADMIN] `GET /api/admin/events/:id/registrations`
 
@@ -751,7 +731,7 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 ---
 
-### 4.6 Endpoint Soát vé An toàn 2 bước
+### 4.6 Endpoint Soát vé và Audit nguyên tử
 
 #### [STAFF / ADMIN] `POST /api/check-in`
 
@@ -759,8 +739,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 - **Bảo mật:** Yêu cầu quyền `admin` hoặc `staff`. Bắt buộc gửi kèm Cookie phiên `better-auth.session_token` hoặc Header `Authorization: Bearer <session_token>`.
 - **Payload:** `{ rawToken: string, eventId: string }`
   _(Định danh `staffId` được trích xuất an toàn từ `c.get("user").id`, không nhận từ client để bảo đảm tính toàn vẹn của nhật ký kiểm toán)._
-- **Thuật toán Check-in 2 bước:**
-  1. **Bước 1 (UPDATE có điều kiện khắt khe):**
+- **Thuật toán:**
+  1. Gửi UPDATE có điều kiện và INSERT success audit log trong cùng
+     `D1Database.batch()` transaction:
 
      ```sql
      UPDATE registrations
@@ -769,8 +750,12 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
        AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published');
      ```
 
-  2. **Bước 2 (Phân nhánh dựa trên `changes`):**
-     - Nếu `meta.changes === 1`: Ghi log `scan_result = 'success'` vào `checkin_logs` $\rightarrow$ Trả về `200 OK: Check-in thành công`.
+     INSERT dùng `SELECT ... WHERE changes() = 1`, chỉ ghi success log khi UPDATE
+     liền trước thực sự đổi trạng thái vé. Không chèn DML giữa hai statement.
+     Nếu ghi log thất bại, D1 rollback cả UPDATE; vé vẫn dùng được.
+
+  2. Phân nhánh sau batch:
+     - Nếu UPDATE đổi 1 dòng: vé và log đã commit cùng nhau, trả `200`.
      - Nếu `meta.changes === 0`: Truy vấn tìm lý do cụ thể và ghi log tương ứng:
        - Không tìm thấy hash: Ghi log `invalid_token` $\rightarrow$ Trả về `404 Not Found`.
        - Vé thuộc sự kiện khác: Ghi log `event_mismatch` $\rightarrow$ Trả về `400 Bad Request`.
@@ -838,30 +823,8 @@ flowchart TD
 
      _Tránh lỗi nghiêm trọng: 1 người đăng ký 2 sự kiện khác nhau bị cập nhật cùng 1 hash gây vỡ ràng buộc UNIQUE._
 
-4. **Thuật toán Check-in 2 bước chính xác (Không nạp log mù quáng vào batch):**
-   - **Bước 1:** Thực thi câu lệnh Update vé có điều kiện kiểm tra sự kiện:
-
-     ```sql
-     UPDATE registrations
-     SET
-       status = 'checked_in',
-       checked_in_at = ?,
-       checked_in_by = ?,
-       updated_at = ?
-     WHERE qr_token_hash = ?
-       AND status = 'confirmed'
-       AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published');
-     ```
-
-   - **Bước 2:** Đọc `result.meta.changes`:
-     - **Nếu `meta.changes === 1`:**
-       Vé hợp lệ và vừa chuyển trạng thái thành công $\rightarrow$ Ghi log kiểm toán:
-       `INSERT INTO checkin_logs (event_id, registration_id, scanned_hash, staff_id, scan_result, scanned_at) VALUES (?, ?, ?, ?, 'success', ?)` $\rightarrow$ Trả về `200 OK: Check-in thành công`.
-     - **Nếu `meta.changes === 0`:**
-       Cập nhật thất bại. Worker tra cứu lý do cụ thể bằng 1 câu SELECT:
-       - Trạng thái đã là `checked_in`: Ghi log `already_used` $\rightarrow$ Trả về `409 Conflict: Vé đã được sử dụng`.
-       - Không tìm thấy hash: Ghi log `invalid_token` $\rightarrow$ Trả về `404 Not Found: Vé không tồn tại`.
-       - Sự kiện không `published`: Ghi log `event_mismatch` $\rightarrow$ Trả về `400 Bad Request: Sự kiện đã đóng hoặc hủy`.
+4. **Check-in và audit:** Tuân theo [transaction và phân loại lỗi](#46-endpoint-soát-vé-và-audit-nguyên-tử).
+   Không tách UPDATE vé và success audit log thành hai lần commit độc lập.
 
 5. **Giao thức gọi API Check-in của máy quét (Zero Staff Spoofing):**
    - Member 3 gọi `POST /api/check-in` với Payload chỉ gồm: `{ rawToken: string, eventId: string }`.

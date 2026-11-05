@@ -10,21 +10,22 @@ security, and measured trade-offs, alongside the application demo.
 This document owns course alignment and the cloud evaluation plan.
 [Architecture overview](overview.md) describes the actual system boundaries;
 [product requirements](../product/requirements.md) describe the planned workflows.
-The current foundation is verified locally. D1 and cloud deployment are not configured.
+The backend and D1 integration are verified locally. Staging configuration exists;
+hosted deployment, observability, and performance require separate evidence.
 
 ## Cloud Concepts Applied
 
-| Concept                     | CURRENT foundation                                                                                                                       | PLANNED implementation/evaluation                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Serverless Computing        | A Hono handler builds and runs in the local Workers runtime.                                                                             | Deploy on Cloudflare Workers and evaluate request behavior within its managed runtime.                                                     |
-| Edge Computing              | Workers is the target platform; local smoke tests do not demonstrate remote edge execution.                                              | Document deployed execution placement and measure requests from relevant client locations.                                                 |
-| Managed Serverless Database | No D1 database, schema, migrations, or Drizzle integration exists.                                                                       | Use D1 for managed serverless SQL; evaluate query behavior and data location.                                                              |
-| Cloud Resource Bindings     | Wrangler configuration and generated environment types exist; no application resource bindings are declared.                             | Connect the Worker to D1 through a typed binding and verify the configuration and access path.                                             |
-| Managed Infrastructure      | Local emulation and build tooling exist; the team has not provisioned servers or cloud resources.                                        | Evaluate provider-managed compute/database operations and the team's remaining responsibilities for access, releases, and data recovery.   |
-| Cloud-native Deployment     | Vite builds client/Worker artifacts; Wrangler dry runs check packaging without deployment.                                               | Perform an authorized Cloudflare deployment and verify its live behavior and release configuration.                                        |
-| Observability               | Worker observability and source maps are enabled in configuration; local logs and Local Explorer support inspection.                     | Collect hosted request/error logs; configure and evaluate tracing where needed. Hosted observability has not been validated yet.           |
-| CI/CD                       | GitHub Actions installs from the frozen lockfile and runs verification; it has no deployment job.                                        | Retain CI evidence and design an authorized delivery/release workflow when deployment is in scope.                                         |
-| Cloud Security and Secrets  | Secret files are ignored, no local secrets are required, and server-side security rules are documented. Authentication is unimplemented. | Verify input validation, authorization, least-privilege cloud access, and safe Worker secret handling as features and resources are added. |
+| Concept                     | CURRENT foundation                                                                                                   | PLANNED implementation/evaluation                                                                                                        |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Serverless Computing        | A Hono handler builds and runs in the local Workers runtime.                                                         | Deploy on Cloudflare Workers and evaluate request behavior within its managed runtime.                                                   |
+| Edge Computing              | Workers is the target platform; local smoke tests do not demonstrate remote edge execution.                          | Document deployed execution placement and measure requests from relevant client locations.                                               |
+| Managed Serverless Database | D1 schema, Drizzle queries, migrations, and local Worker/D1 integration tests exist.                                 | Evaluate hosted query behavior, limits, and data location.                                                                               |
+| Cloud Resource Bindings     | The Worker accesses D1 through the typed `DB` binding in Wrangler configuration.                                     | Verify the binding against the intended hosted database during an authorized deployment.                                                 |
+| Managed Infrastructure      | Local emulation and build tooling exist; the team has not provisioned servers or cloud resources.                    | Evaluate provider-managed compute/database operations and the team's remaining responsibilities for access, releases, and data recovery. |
+| Cloud-native Deployment     | Vite builds client/Worker artifacts; Wrangler dry runs check packaging without deployment.                           | Perform an authorized Cloudflare deployment and verify its live behavior and release configuration.                                      |
+| Observability               | Worker observability and source maps are enabled in configuration; local logs and Local Explorer support inspection. | Collect hosted request/error logs; configure and evaluate tracing where needed. Hosted observability has not been validated yet.         |
+| CI/CD                       | GitHub Actions installs from the frozen lockfile and runs verification; it has no deployment job.                    | Retain CI evidence and design an authorized delivery/release workflow when deployment is in scope.                                       |
+| Cloud Security and Secrets  | Better Auth, server-side role checks, input validation, ignored local secrets, and token hashing are implemented.    | Evaluate hosted secret management, least-privilege access, and security behavior with deployment evidence.                               |
 
 Cloudflare provides the [Workers compute platform](https://developers.cloudflare.com/workers/),
 [D1 serverless SQL](https://developers.cloudflare.com/d1/), and
@@ -47,7 +48,7 @@ All evaluations below are future work; no benchmark results are claimed.
   configuration, and live smoke-test outcome for each evaluated release.
 - **Worker observability:** Correlate real requests and failures with logs and any
   configured traces. Keep secrets and unnecessary personal information out of evidence.
-- **D1 query behavior:** Once integrated, inspect representative reads/writes,
+- **D1 query behavior:** Inspect representative reads/writes,
   query plans, data location, errors, and relevant concurrent operations. Record
   the chosen consistency requirements and observed behavior.
 - **Scalability discussion:** State the workload assumptions and test conditions.

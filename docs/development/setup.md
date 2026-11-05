@@ -26,9 +26,10 @@ pnpm check
 pnpm dev
 ```
 
-Open the Vite URL printed in the terminal, normally
-[localhost:5173](http://localhost:5173). No Cloudflare login, secrets, or remote
-resources are required for local development and verification of the current foundation.
+Before `pnpm dev`, follow [environment setup](#environment-and-secrets) and prepare
+local D1 when business data is needed. Open the Vite URL printed in the terminal,
+normally [localhost:5173](http://localhost:5173). Local development and verification
+do not require Cloudflare login or remote resources.
 Select “Check Worker” in the shell; expect “Worker connected”. The browser fetches
 `GET /api/` and verifies `{"name":"Cloudflare"}`. On failure, it displays “Worker
 connection failed”; check the dev terminal and browser console. See the
@@ -44,17 +45,21 @@ editor window if these directives are flagged by the standard CSS language servi
 
 ## Commands and quality gate
 
-| Command             | Behavior                                                            |
-| ------------------- | ------------------------------------------------------------------- |
-| `pnpm format`       | Apply Biome formatting to supported source/config/docs              |
-| `pnpm format:check` | Non-mutating formatting check                                       |
-| `pnpm lint`         | Non-mutating Biome lint; warnings fail                              |
-| `pnpm typecheck`    | Check frontend, Vite config, and Worker projects with `tsc -b`      |
-| `pnpm build`        | Vite production client and Worker builds, without another typecheck |
-| `pnpm check`        | Format check → lint → typecheck → build → Wrangler dry run          |
-| `pnpm cf-typegen`   | Regenerate `worker-configuration.d.ts` from Wrangler config         |
-| `pnpm preview`      | Build and start the local production preview                        |
-| `pnpm deploy`       | Real deployment; outside the current foundation workflow            |
+| Command                 | Behavior                                                                   |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `pnpm format`           | Apply Biome formatting to supported source/config/docs                     |
+| `pnpm format:check`     | Non-mutating formatting check                                              |
+| `pnpm lint`             | Non-mutating Biome lint; warnings fail                                     |
+| `pnpm typecheck`        | Check frontend, Vite config, and Worker projects with `tsc -b`             |
+| `pnpm build`            | Vite production client and Worker builds, without another typecheck        |
+| `pnpm check`            | Format → lint → typecheck → tooling tests → Worker tests → build → dry run |
+| `pnpm cf-typegen`       | Regenerate `worker-configuration.d.ts` from Wrangler config                |
+| `pnpm db:prepare:local` | Reset local D1 state, apply migrations, and load development seed data     |
+| `pnpm test:integration` | Run Worker/D1 integration tests locally                                    |
+| `pnpm test:tooling`     | Verify the local D1 reset helper against temporary test directories        |
+| `pnpm test:demo`        | Run the local API smoke test; requires `pnpm dev` and seeded D1            |
+| `pnpm preview`          | Build and start the local production preview                               |
+| `pnpm deploy`           | Real deployment; outside the current foundation workflow                   |
 
 TypeScript build mode may update ignored incremental caches in `node_modules/.tmp`;
 it does not emit application JavaScript. All three projects retain strict checks.
@@ -68,7 +73,8 @@ unless a separate task justifies and verifies a change.
 
 After adding/renaming bindings, run `pnpm cf-typegen`, inspect the generated diff,
 and run `pnpm typecheck`. Do not hand-edit generated types for linting.
-The current foundation declares no application bindings.
+The current Worker uses a `DB` D1 binding. Its schema and migrations are described
+in [database schema](../architecture/database-schema.md).
 
 ## Biome compatibility
 
@@ -103,12 +109,18 @@ has undergone a behavioral/accessibility audit. Review touched primitives in fea
 
 ## Environment and secrets
 
-The current foundation uses no environment variables or local secrets. Do not
-create `.env`, `.dev.vars`, or empty example files for onboarding.
+Copy `.dev.vars.example` to the ignored `.dev.vars` for local development. Use a
+local-only Better Auth secret of at least 32 characters and a local bootstrap
+token; the example contains placeholders, not working credentials. Email delivery
+needs an intentional Resend key configuration. An empty `RESEND_API_KEY` uses
+simulated delivery; a placeholder key cannot send real confirmation emails.
+`pnpm check` supplies test-only values for Worker tests. No Cloudflare login is
+required. `.dev.vars*` and `.env*` are ignored except safe examples.
 
-When a future task introduces real Worker secrets, use an ignored local `.dev.vars`
-file and add a safe `.dev.vars.example` containing only the required names and
-harmless placeholders. `.dev.vars*` and `.env*` are ignored except safe examples.
+`pnpm db:prepare:local` resets the local D1 state, applies migrations, and loads
+development fixtures. It removes existing local D1 data, so use it only when a
+reset is intended. For an existing database, `pnpm db:migrate:local` applies
+migrations without resetting data. Never apply local fixtures to remote D1.
 
 Worker secrets stay server-side. Never put secrets in `VITE_*`, which Vite embeds
 in the browser bundle. Do not commit credentials, personal account identifiers,
@@ -119,6 +131,22 @@ Cloudflare recommends choosing `.dev.vars` or `.env` for local Worker secrets;
 when `.dev.vars` exists, `.env` values are not loaded into the Worker environment.
 See [local secrets](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
 Do not confuse Worker environment loading with Vite's public frontend variables.
+
+## API documentation and staging bootstrap
+
+Run `pnpm dev`, then open `/api/docs` for Swagger UI; the raw OpenAPI 3.0.3 document
+is available at `/api/openapi.json`. The document describes public, staff, admin, and
+Better Auth endpoints, including cookie and bearer-token security schemes.
+Registration and ticket-claim response DTOs are defined in
+[shared API types](../../src/shared/types/api.ts) and described in
+[backend design](../architecture/backend-design.md#45-danh-sách-endpoints-nghiệp-vụ-sự-kiện--đăng-ký).
+
+To create the first staging admin, set a unique `INITIAL_ADMIN_BOOTSTRAP_TOKEN` as a
+Cloudflare staging secret. Send it in `X-Bootstrap-Token` to
+`POST /api/internal/bootstrap-admin` with `name`, `email`, and `password`. The endpoint
+uses Better Auth password hashing and returns `409` after an admin exists. Remove the
+bootstrap secret and redeploy once setup succeeds; never place the token or password in
+Git, Swagger examples, or shell history.
 
 ## Cloudflare work
 
@@ -185,6 +213,7 @@ See [agent tooling](agents.md) for the existing skills and usage guidance.
 
 CI uses `.node-version`, the pinned package manager, a frozen lockfile, and
 `pnpm check`. It never deploys and needs no Cloudflare credentials.
+The quality gate includes tooling and Worker/D1 integration tests.
 Check the actual GitHub Actions run for hosted verification; local checks alone
 do not establish a hosted CI result. Deployments and remote resource changes need
 separate task authorization.

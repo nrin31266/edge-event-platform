@@ -4,21 +4,24 @@
 
 ```text
 Browser: React client / Vite-built static assets
-          ↓ same-origin GET /api/
+          ↓ same-origin /api/*
 Cloudflare Workers runtime: Hono handler (verified locally)
+          ↓ DB binding / Drizzle and prepared SQL
+Cloudflare D1: schema and migrations (verified in local Workers/D1 tests)
 ```
 
 React is the client application running in the browser; Vite supplies its build
 and development tooling. Hono executes inside Cloudflare Workers, the serverless
-compute platform targeted by this application. The current foundation runs and
-verifies that Worker locally; it has not been deployed to Cloudflare's edge.
+compute platform targeted by this application. The backend is verified in the local
+Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
+require separate run evidence.
 
 `src/react-app/main.tsx` mounts the minimal project shell. Its shadcn Badge, Card,
 and Button exercise the installed design foundation without fake business data.
 The “Check Worker” button fetches the existing Hono route in `src/worker/index.ts`,
 checks its `{"name":"Cloudflare"}` response, and announces success/failure in a live
-status region. This is only a connectivity baseline. API links opened as document
-navigations can receive the SPA fallback; use fetch for API requests.
+status region. This UI remains a connectivity baseline. The `/api/*` paths run the
+Worker before static assets, including document navigations to Swagger UI.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
@@ -27,16 +30,24 @@ and `dist/edge_event_platform/`. Wrangler consumes the build-generated config.
 compatibility date, observability, source maps, and SPA asset fallback preserved.
 Do not edit generated config or declaration files manually.
 
-No storage bindings, database, auth/session layer, domain API contracts, or
-business modules exist. The deployment script exists but production setup is not
-part of this foundation.
+The Worker now implements public event discovery, atomic registration and
+cancellation, token-protected ticket claims, staff/admin authentication, admin
+event/staff management, check-in with atomic success audit logs, and attendance
+analytics queries. Better Auth uses the D1/Drizzle schema; public sign-up is blocked.
+Secrets remain server-side. The QR payload is an opaque token; only its SHA-256
+hash is stored in registrations.
+
+See [backend design](backend-design.md) for API behavior and response contracts,
+[database schema](database-schema.md) for constraints and transaction rules, and
+[development setup](../development/setup.md) for Swagger and first-admin setup.
+These implemented APIs do not establish completion of the planned product UI.
 
 ## Frontend foundation
 
 Frontend `@/*` resolves to `src/react-app/*` in TypeScript and Vite, without
 `baseUrl`. Keep shadcn components in `src/react-app/components/ui/`; the complete
 installed collection and its dependencies are intentional, including Recharts for
-the chart primitive. There is no analytics feature yet.
+the chart primitive. The analytics dashboard UI is not implemented yet.
 
 Preset `b1aIuQ2XC`: Luma (`base-luma`), Stone base, Blue theme and charts, Raleway,
 inherited heading font, Remix Icon, Large radius, subtle menu accent, and
@@ -48,7 +59,7 @@ Tailwind source detection is scoped to `src/react-app/` through the stylesheet's
 `source(".")` import. Documentation and vendored skills must not generate application
 utilities. Update this source scope if actual frontend templates move outside it.
 
-## Planned architecture
+## Product integration direction
 
 ```text
 Attendee / Staff / Admin
@@ -62,13 +73,13 @@ Cloudflare D1: managed serverless SQL database
 
 The intended style is a **modular monolith deployed on Cloudflare Workers**:
 one deployment boundary, straightforward team integration, and domain separation
-without distributed-system overhead. It is a direction, not a claim that domain
-boundaries already exist in code.
+without distributed-system overhead. Business routes are modules within the same
+Worker; they do not create separate services or deployment boundaries.
 
-D1 is the planned managed serverless SQL database. The Worker will access it
-through a Cloudflare D1 binding; the browser will call Worker APIs rather than
-connect directly to the database. No D1 resource, binding, or Drizzle integration
-is configured yet.
+D1 is accessed through `env.DB`, with Drizzle schema/query support and prepared SQL
+for conditional writes and transactions. Migrations live in `drizzle/`. The browser
+calls Worker APIs rather than connecting directly to the database. Local bindings
+and staging configuration are defined in `wrangler.json`.
 
 Worker execution at Cloudflare's edge does **not** imply that every D1 operation
 executes at the same edge location. Compute placement and database data location
@@ -76,13 +87,10 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-Future modules may cover auth, events, registrations, tickets, check-in, and
-analytics. Introduce directories only when implementing real functionality.
-D1/Drizzle integration comes next after lead review. Zod, TanStack Query, Better
-Auth, qrcode/a browser QR scanner, and analytics built with the installed Recharts
-remain planned choices to validate when their features are implemented. Better Auth compatibility,
-validation, QR integrity, server-side authorization, and atomic duplicate check-in
-need explicit design and verification before product implementation.
+Registration forms, ticket rendering, a mobile scanner, admin screens, and the
+analytics dashboard remain frontend work. Their integration must use the documented
+API contracts and shared types. Team approval of schema and shared contracts is a
+human review step; implementation and passing local tests do not imply approval.
 
 ## Decisions and evidence
 

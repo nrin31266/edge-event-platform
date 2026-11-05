@@ -12,7 +12,10 @@ The project lead must validate workflow details before each feature phase.
 | Admin    | Authenticate, manage events, view registrations and attendance analytics                  |
 
 Attendee authentication is not currently required for the planned MVP.
-Staff/admin authentication and authorization are not implemented.
+Staff/admin authentication and authorization are implemented in the backend;
+the corresponding product screens remain planned. See the
+[architecture overview](../architecture/overview.md#implemented-foundation) for
+current implementation status.
 
 ## Future MVP
 
@@ -23,9 +26,11 @@ Staff/admin authentication and authorization are not implemented.
 5. Duplicate check-in is rejected, including concurrent attempts.
 6. Admin sees an attendance dashboard and basic attendance analytics.
 
-Concrete data models, API contracts, ticket integrity/lifecycle, event capacity,
-registration deduplication, and role permissions must be designed in later phases.
-These questions do not imply placeholder modules should be created now.
+Concrete backend models and contracts are documented in
+[backend design](../architecture/backend-design.md) and
+[database schema](../architecture/database-schema.md). Their implementation does
+not establish team approval of the draft scope or completion of the product UI;
+shared changes still require review before merge.
 
 ## Quality expectations
 

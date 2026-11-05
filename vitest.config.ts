@@ -20,6 +20,7 @@ export default defineConfig(async () => {
             BETTER_AUTH_SECRET:
               "test-only-better-auth-secret-at-least-32-chars",
             RESEND_API_KEY: "test-only-resend-api-key",
+            INITIAL_ADMIN_BOOTSTRAP_TOKEN: "test-bootstrap-token",
             TEST_MIGRATIONS: migrations,
           },
         },
