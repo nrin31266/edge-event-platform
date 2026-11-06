@@ -231,25 +231,48 @@ export function EventDetailPage({
                     <AlertTitle>
                       {event.isFull
                         ? "Sự kiện đã hết chỗ"
-                        : "Đăng ký trực tuyến chưa khả dụng"}
+                        : "Đăng ký tham dự sự kiện"}
                     </AlertTitle>
                     <AlertDescription id="registration-reason">
                       {event.isFull
                         ? "Số lượt đăng ký đã đạt sức chứa tối đa. Hiện không thể đăng ký thêm."
-                        : "Bạn có thể xem thông tin sự kiện tại đây. Tính năng đăng ký sẽ được bổ sung trong phiên bản tiếp theo."}
+                        : "Điền thông tin người tham dự để đăng ký. Chỗ sẽ được xác nhận khi đăng ký thành công."}
                     </AlertDescription>
                   </Alert>
                 </CardContent>
                 <CardFooter>
-                  <Button
-                    size="lg"
-                    disabled
-                    aria-describedby="registration-reason"
-                    className="w-full"
-                  >
-                    <RiTicketLine aria-hidden="true" data-icon="inline-start" />
-                    {event.isFull ? "Đã hết chỗ" : "Đăng ký · Sắp có"}
-                  </Button>
+                  {event.isFull ? (
+                    <Button
+                      size="lg"
+                      disabled
+                      aria-describedby="registration-reason"
+                      className="w-full"
+                    >
+                      <RiTicketLine
+                        aria-hidden="true"
+                        data-icon="inline-start"
+                      />
+                      Đã hết chỗ
+                    </Button>
+                  ) : (
+                    <Button
+                      size="lg"
+                      nativeButton={false}
+                      aria-describedby="registration-reason"
+                      className="w-full"
+                      render={
+                        <a
+                          href={`/events/${encodeURIComponent(event.slug)}/register?page=${page}`}
+                        />
+                      }
+                    >
+                      <RiTicketLine
+                        aria-hidden="true"
+                        data-icon="inline-start"
+                      />
+                      Đăng ký ngay
+                    </Button>
+                  )}
                 </CardFooter>
               </Card>
             </aside>

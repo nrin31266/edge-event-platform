@@ -2,6 +2,7 @@ import { RiCalendarEventLine } from "@remixicon/react";
 import { EventDetailPage } from "@/features/events/event-detail-page";
 import { EventEmpty } from "@/features/events/event-feedback";
 import { EventListPage } from "@/features/events/event-list-page";
+import { RegistrationPage } from "@/features/registration/registration-page";
 import { parseEventRoute } from "@/features/events/navigation";
 
 export default function App() {
@@ -48,6 +49,8 @@ export default function App() {
       >
         {route.kind === "list" ? (
           <EventListPage page={route.page} />
+        ) : route.kind === "registration" ? (
+          <RegistrationPage slug={route.slug} page={route.page} />
         ) : route.kind === "detail" ? (
           <EventDetailPage slug={route.slug} page={route.page} />
         ) : (

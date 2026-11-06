@@ -254,8 +254,10 @@ pnpm db:seed:local
 pnpm dev
 ```
 
-The frontend is still the foundation shell. Use `/api/docs` or HTTP requests to
-try accounts and backend flows; there is no login/product UI yet.
+The public frontend supports event browsing and attendee registration. Use the
+event detail action to open `/events/:slug/register`; it requires no attendee
+account. QR ticket rendering remains planned. Use `/api/docs` or HTTP requests to
+try staff/admin accounts and backend flows; there is no staff/admin login UI yet.
 
 | Email               | Password         | Role  |
 | ------------------- | ---------------- | ----- |

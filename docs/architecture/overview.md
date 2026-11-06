@@ -26,8 +26,15 @@ routing dependency. The existing SPA asset fallback serves these document URLs;
 API client, abortable request state, cards, feedback states, and pages. It consumes
 `{ events, pagination }` and direct event detail responses without changing shared
 contracts. Event dates use Unix milliseconds and display in `Asia/Ho_Chi_Minh`.
-The detail registration action is explicitly unavailable until registration UI is
-implemented; no registration request is issued.
+The detail action opens `/events/:slug/register`. The registration module uses
+`registerEventSchema` and `POST /api/events/:id/register`, with a per-form
+synchronous submission lock. It maps validation and availability errors without
+changing backend rules. A `201` shows the attendee, event, ticket code, and private
+claim URL copy/download actions. Receipts stay only in component memory; the
+separate `rawToken` field is discarded, with no URL navigation, console logging,
+or browser storage of the receipt. Reloading requires the attendee to have saved
+the link. The QR ticket page is not implemented; no action links to that page.
+The registration response has no delivery status, so UI does not claim email delivery.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
@@ -97,8 +104,8 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-Registration forms, ticket rendering, a mobile scanner, admin screens, and the
-analytics dashboard remain frontend work. Their integration must use the documented
+Ticket rendering, a mobile scanner, admin screens, and the analytics dashboard
+remain frontend work. Their integration must use the documented
 API contracts and shared types. Team approval of schema and shared contracts is a
 human review step; implementation and passing local tests do not imply approval.
 

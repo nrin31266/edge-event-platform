@@ -1,6 +1,7 @@
 export type EventRoute =
   | { kind: "list"; page: number }
   | { kind: "detail"; slug: string; page: number }
+  | { kind: "registration"; slug: string; page: number }
   | { kind: "not-found" };
 
 // Navigation uses document links. The existing SPA fallback serves direct URLs;
@@ -15,10 +16,14 @@ export function parseEventRoute(url: URL): EventRoute {
   if (url.pathname === "/" || /^\/events\/?$/.test(url.pathname)) {
     return { kind: "list", page };
   }
-  const match = /^\/events\/([^/]+)\/?$/.exec(url.pathname);
+  const match = /^\/events\/([^/]+)(\/register)?\/?$/.exec(url.pathname);
   if (match) {
     try {
-      return { kind: "detail", slug: decodeURIComponent(match[1]), page };
+      return {
+        kind: match[2] ? "registration" : "detail",
+        slug: decodeURIComponent(match[1]),
+        page,
+      };
     } catch {
       return { kind: "not-found" };
     }

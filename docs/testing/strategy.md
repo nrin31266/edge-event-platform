@@ -37,8 +37,8 @@ secrets/generated output, and final git diff.
 3. Open a card, reload `/events/:slug`, then use Back/Forward. Confirm the
    selected list page survives in `?page=` and the back link.
 4. Verify nullable descriptions, long titles/locations, Vietnam date/time,
-   capacity, registrations, remaining spots, and full badges. The registration
-   button is disabled with a visible explanation; it must not issue a request.
+   capacity, registrations, remaining spots, and full badges. Full events block
+   registration; available events link to `/events/:slug/register`.
 5. Check loading with network throttling, offline/API errors and retry, an empty
    list, a missing event (API 404), an unknown UI path, and pagination boundaries.
    Controlled API fixtures may exercise these states during a smoke check; product
@@ -58,6 +58,32 @@ When browser tooling is unavailable, report that limitation explicitly and ask f
 manual browser verification. Do not infer rendered styling from a successful build.
 Record actual output and limitations in the PR or handoff. Do not fabricate test
 counts, screenshots, throughput, or security claims.
+
+## Attendee registration smoke procedure
+
+Use local D1 and simulated email (`BREVO_API_KEY` empty); never run a real email
+smoke test as part of frontend work. Preserve existing data and use a dedicated
+demo event plus an `@example.test` address. A registration consumes a real local
+place; use the integration suite for isolated destructive/negative scenarios.
+
+1. Open an available event, choose **Đăng ký ngay**, reload the registration URL,
+   and verify Back/Forward and the event backlink preserve list page context.
+2. Submit empty values, malformed email, and an invalid optional phone. Confirm
+   field errors, accessible labels/descriptions, and focus on the first error.
+   An empty phone is omitted; name/email use the shared schema normalization.
+3. Submit valid values and double-click/press Enter repeatedly while pending.
+   Confirm a single POST, disabled inputs/button, and a `201` success view with
+   attendee/event/ticket code. Reload must never repeat the POST automatically.
+4. Verify duplicate email, a newly full/closed event, server validation, and
+   network/server errors. These are covered against isolated D1 and controlled
+   network responses; manual checks must not tamper with other contributors' data.
+5. Save the private claim URL using copy or the text download. Check clipboard
+   failure fallback and file content privately, without attaching a live link to
+   screenshots or logs. There must be no ticket-page navigation or claim of email
+   delivery. The success view warns before leaving an unsaved receipt; it stores
+   no receipt/token in localStorage or sessionStorage.
+6. Check mobile/tablet/desktop layout, focus, status announcements, browser console,
+   and the existing event list/detail states. These require actual browser evidence.
 
 ## Unit tests
 
@@ -89,7 +115,11 @@ Email and analytics tests use a fixed UTC timestamp to verify Vietnam time outpu
 Event browsing client integration tests bridge relative browser fetches to the
 real Worker and isolated D1. They verify list/detail DTO compatibility, nullable
 descriptions, millisecond timestamps, full capacity, empty lists, and detail 404s.
-These tests do not render the UI or verify browser history and responsive layout.
+Registration client tests exercise the actual Hono/D1 flow with simulated email,
+including duplicate email and event availability changes. Unit tests cover shared
+schema validation, optional phone omission, response validation, secret field
+redaction, network errors, and the per-form submission lock. These tests do not
+render the UI or verify browser history and responsive layout.
 
 API contract tests check direct resource/list responses, cancellation `204` with
 an empty body, compact error codes/details, malformed JSON, auth guards, API 404,
