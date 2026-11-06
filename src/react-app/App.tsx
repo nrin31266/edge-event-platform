@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +8,38 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 
+const TicketPage = lazy(() => import("./features/checkin/ticket-page"));
+const StaffPage = lazy(() => import("./features/checkin/staff-page"));
+
 export default function App() {
+  const path = window.location.pathname;
+  const ticket = /^\/ticket\/([a-zA-Z0-9-]+)\/?$/.exec(path);
+  if (ticket || path === "/staff/check-in" || path === "/staff/check-in/") {
+    return (
+      <Suspense
+        fallback={
+          <p role="status" className="p-6">
+            Đang tải…
+          </p>
+        }
+      >
+        {ticket ? (
+          <TicketPage
+            ticketCode={ticket[1]}
+            token={
+              new URLSearchParams(window.location.search).get("token") ?? ""
+            }
+          />
+        ) : (
+          <StaffPage />
+        )}
+      </Suspense>
+    );
+  }
+  return <Foundation />;
+}
+
+function Foundation() {
   const [connection, setConnection] = useState("");
 
   async function checkWorker() {
@@ -39,13 +70,13 @@ export default function App() {
           <h1 className="text-3xl font-semibold tracking-tight">
             Edge Event Platform
           </h1>
-          <CardDescription>
-            Event registration, QR check-in, and attendance analytics. Product
-            features are planned for later phases.
-          </CardDescription>
+          <CardDescription>Event registration and QR check-in.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <Button onClick={checkWorker}>Check Worker</Button>
+        <CardContent className="flex flex-col items-start gap-3">
+          <Button render={<a href="/staff/check-in" />}>Staff check-in</Button>
+          <Button variant="outline" onClick={checkWorker}>
+            Check Worker
+          </Button>
           <p role="status" className="text-sm text-muted-foreground">
             {connection}
           </p>

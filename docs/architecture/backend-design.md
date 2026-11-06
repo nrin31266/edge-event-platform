@@ -756,8 +756,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
      ```sql
      UPDATE registrations
      SET status = 'checked_in', checked_in_at = ?, checked_in_by = ?, updated_at = ?
-     WHERE qr_token_hash = ? AND status = 'confirmed'
-       AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published');
+     WHERE qr_token_hash = ? AND status = 'confirmed' AND checked_in_at IS NULL
+       AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
+     RETURNING ticket_code AS ticketCode, attendee_name AS attendeeName;
      ```
 
      INSERT dùng `SELECT ... WHERE changes() = 1`, chỉ ghi success log khi UPDATE
@@ -765,8 +766,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
      Nếu ghi log thất bại, D1 rollback cả UPDATE; vé vẫn dùng được.
 
   2. Phân nhánh sau batch:
-     - Nếu UPDATE đổi 1 dòng: vé và log đã commit cùng nhau, trả `200`.
-     - Nếu `meta.changes === 0`: Truy vấn tìm lý do cụ thể và ghi log tương ứng:
+     - Nếu UPDATE trả 1 dòng: vé và log đã commit cùng nhau, trả `200`.
+     - Nếu UPDATE không trả dòng nào: truy vấn tìm lý do cụ thể.
+       - Không tìm thấy sự kiện: trả `404 NOT_FOUND`, không ghi audit vì log cần khóa ngoại sự kiện.
        - Không tìm thấy hash: Ghi log `invalid_token` $\rightarrow$ Trả về `404 Not Found`.
        - Vé thuộc sự kiện khác: Ghi log `event_mismatch` $\rightarrow$ Trả về `400 Bad Request`.
        - Vé đã check-in trước đó: Ghi log `already_used` $\rightarrow$ Trả về `409 Conflict`.
@@ -786,7 +788,7 @@ flowchart TD
     end
 
     subgraph Member3["MEMBER 3 (QR & Check-in Flow)"]
-        Scan["Quét camera lấy raw_token"] --> ClientFilter{"Token bắt đầu bằng 'tkn_'?"}
+        Scan["Quét camera lấy raw_token"] --> ClientFilter{"Token đúng dạng tkn_UUID v4?"}
         ClientFilter -- "Không" --> RejectClient["Báo lỗi ngay tại Client<br/>(Không tốn request Worker)"]
         ClientFilter -- "Có" --> WorkerCheck["Gửi POST /api/check-in<br/>Payload: {rawToken, eventId}<br/>Kèm Auth Session Cookie"]
         WorkerCheck --> Step1Update["Bước 1: UPDATE vé có điều kiện<br/>WHERE qr_token_hash=? AND status='confirmed'<br/>AND event.status='published'"]
@@ -807,20 +809,18 @@ flowchart TD
 
 1. **Định dạng dữ liệu trong mã QR:**
    - Sử dụng định dạng có tiền tố: `tkn_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
-   - **Bảo mật tuyệt đối (Zero PII):** Mã QR không chứa tên, email, SĐT hay ID sự kiện.
-   - **Tối ưu máy quét Client-side:** Camera của Member 3 chỉ cần kiểm tra:
+   - QR chỉ chứa token opaque. `crypto.randomUUID()` sinh UUID v4 bằng Web Crypto,
+     còn D1 lưu SHA-256 để tra cứu. QR không chứa thông tin cá nhân hay ID sự kiện.
+   - Scanner kiểm tra định dạng token trước khi gọi Worker. Server kiểm tra
+     phiên, payload, hash, event và trạng thái vé. Check-in mở khi event
+     `published`; ngày giờ bắt đầu và kết thúc chưa phải điều kiện trong API.
 
-     ```typescript
-     if (!decodedText.startsWith("tkn_")) {
-       return alert("Mã QR không đúng định dạng vé sự kiện!");
-     }
-     ```
-
-     Điều này loại trừ ngay các mã QR lạ (CCCD, VietQR) tại Client mà không làm tốn tài nguyên gọi API Worker.
-
-2. **Secret Claim Link — Giải quyết triệt để vấn đề tải lại trang (F5):**
-   - Link xem vé gửi qua email: `https://event.platform/ticket/EVT-9K2A1?token=tkn_4b68e91f-...`
-   - Trình duyệt đọc `token` từ URL parameter và tự vẽ mã QR bằng thư viện `qrcode`. Người dùng bấm **F5 bao nhiêu lần cũng không mất vé** mà hệ thống không cần quản lý session hay bắt Attendee phải đăng nhập.
+2. **Secret Claim Link:**
+   - Mở `/ticket/:ticketCode?token=…` để tải vé từ API cùng origin. Với vé
+     `confirmed` tại event `published`, trang vẽ QR cục bộ bằng `qrcode.react`.
+   - Ticket API gửi `Cache-Control: no-store`. Trang giới hạn referrer, nhưng link
+     vẫn cấp quyền xem vé cho bất kỳ ai sở hữu. Sau khi tải lại, trang hiện
+     trạng thái mới nhất: `confirmed`, `checked_in` hoặc `cancelled`.
 
 3. **Cấp lại vé (Re-issue) có phạm vi sự kiện:**
    - Nếu người dùng mất vé, lệnh cấp lại token mới bắt buộc lọc theo `event_id` VÀ `attendee_email` (hoặc `registration_id`):

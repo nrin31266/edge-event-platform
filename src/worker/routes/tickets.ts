@@ -11,6 +11,7 @@ export const ticketRoutes = new Hono<{ Bindings: Env }>();
 // Phục vụ Bước 4 & Bước 5: Xem lại vé an toàn qua Secret Link
 
 ticketRoutes.get("/:ticketCode", async (c) => {
+  c.header("Cache-Control", "no-store");
   const ticketCode = c.req.param("ticketCode");
   const token = c.req.query("token");
 

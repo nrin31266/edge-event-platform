@@ -91,10 +91,9 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-Registration forms, ticket rendering, a mobile scanner, admin screens, and the
-analytics dashboard remain frontend work. Their integration must use the documented
-API contracts and shared types. Team approval of schema and shared contracts is a
-human review step; implementation and passing local tests do not imply approval.
+The frontend serves the ticket claim page and Staff/Admin scanner using the
+documented API contracts. See the [QR check-in demo](../development/qr-checkin-demo.md).
+Registration forms, admin screens, and the analytics dashboard remain frontend work.
 
 ## Decisions and evidence
 

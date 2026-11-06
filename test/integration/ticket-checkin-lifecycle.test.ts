@@ -88,6 +88,17 @@ async function seedTicketFixture(): Promise<TicketFixture> {
   return { attendeeEmail, eventId, rawToken, registrationId, ticketCode };
 }
 
+function scan(staffToken: string, eventId: string, rawToken: string) {
+  return exports.default.fetch("https://example.test/api/check-in", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${staffToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ eventId, rawToken }),
+  });
+}
+
 afterEach(async () => {
   for (const registrationId of registrationIds.splice(0)) {
     await env.DB.prepare("DELETE FROM checkin_logs WHERE registration_id = ?")
@@ -98,6 +109,9 @@ afterEach(async () => {
       .run();
   }
   for (const eventId of eventIds.splice(0)) {
+    await env.DB.prepare("DELETE FROM checkin_logs WHERE event_id = ?")
+      .bind(eventId)
+      .run();
     await env.DB.prepare("DELETE FROM events WHERE id = ?").bind(eventId).run();
   }
   for (const staffId of staffIds.splice(0)) {
@@ -123,6 +137,7 @@ describe("ticket claim", () => {
     );
 
     expect(validResponse.status).toBe(200);
+    expect(validResponse.headers.get("Cache-Control")).toBe("no-store");
     await expect(validResponse.json()).resolves.toMatchObject({
       id: ticket.registrationId,
       ticketCode: ticket.ticketCode,
@@ -134,6 +149,71 @@ describe("ticket claim", () => {
 });
 
 describe("check-in", () => {
+  it("requires a session before checking an issued ticket", async () => {
+    const ticket = await seedTicketFixture();
+    const response = await exports.default.fetch(
+      "https://example.test/api/check-in",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId: ticket.eventId,
+          rawToken: ticket.rawToken,
+        }),
+      },
+    );
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "UNAUTHENTICATED" },
+    });
+  });
+
+  it("rejects an unknown event without a foreign-key error", async () => {
+    const ticket = await seedTicketFixture();
+    const staffToken = await seedStaffSession();
+    const response = await scan(staffToken, "evt_missing", ticket.rawToken);
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("records one success and one duplicate for concurrent requests", async () => {
+    const ticket = await seedTicketFixture();
+    const staffToken = await seedStaffSession();
+    const responses = await Promise.all([
+      scan(staffToken, ticket.eventId, ticket.rawToken),
+      scan(staffToken, ticket.eventId, ticket.rawToken),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      200, 409,
+    ]);
+    const logs = await env.DB.prepare(
+      "SELECT scan_result, staff_id FROM checkin_logs WHERE registration_id = ? ORDER BY scan_result",
+    )
+      .bind(ticket.registrationId)
+      .all();
+    expect(logs.results).toEqual([
+      { scan_result: "already_used", staff_id: staffIds.at(-1) },
+      { scan_result: "success", staff_id: staffIds.at(-1) },
+    ]);
+  });
+
+  it("distinguishes malformed, unknown, and wrong-event tokens", async () => {
+    const ticket = await seedTicketFixture();
+    const other = await seedTicketFixture();
+    const staffToken = await seedStaffSession();
+    const cases = [
+      [ticket.eventId, "invalid QR", 400, "VALIDATION_ERROR"],
+      [ticket.eventId, `tkn_${crypto.randomUUID()}`, 404, "TICKET_INVALID"],
+      [other.eventId, ticket.rawToken, 400, "TICKET_EVENT_MISMATCH"],
+    ] as const;
+    for (const [eventId, rawToken, status, code] of cases) {
+      const response = await scan(staffToken, eventId, rawToken);
+      expect(response.status).toBe(status);
+      await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    }
+  });
   it.each([
     {
       eventStatus: "published",

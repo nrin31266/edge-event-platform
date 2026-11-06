@@ -252,8 +252,9 @@ pnpm db:seed:local
 pnpm dev
 ```
 
-The frontend is still the foundation shell. Use `/api/docs` or HTTP requests to
-try accounts and backend flows; there is no login/product UI yet.
+Use [the QR check-in demo](qr-checkin-demo.md) to open a ticket and sign in as
+staff. Use `/api/docs` or HTTP requests to create registrations and try the
+other backend flows.
 
 | Email               | Password         | Role  |
 | ------------------- | ---------------- | ----- |
