@@ -3,10 +3,20 @@ import { EventDetailPage } from "@/features/events/event-detail-page";
 import { EventEmpty } from "@/features/events/event-feedback";
 import { EventListPage } from "@/features/events/event-list-page";
 import { RegistrationPage } from "@/features/registration/registration-page";
+import { lazy, Suspense } from "react";
+import { parseTicketRoute } from "@/features/tickets/navigation";
 import { parseEventRoute } from "@/features/events/navigation";
 
+const TicketPage = lazy(() =>
+  import("@/features/tickets/ticket-page").then((module) => ({
+    default: module.TicketPage,
+  })),
+);
+
 export default function App() {
-  const route = parseEventRoute(new URL(window.location.href));
+  const url = new URL(window.location.href);
+  const ticketRoute = parseTicketRoute(url);
+  const route = parseEventRoute(url);
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <a
@@ -47,7 +57,17 @@ export default function App() {
         id="main-content"
         className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 sm:px-8 sm:pt-8"
       >
-        {route.kind === "list" ? (
+        {ticketRoute ? (
+          <Suspense
+            fallback={
+              <p role="status" className="py-10 text-muted-foreground">
+                Đang tải trang vé…
+              </p>
+            }
+          >
+            <TicketPage {...ticketRoute} />
+          </Suspense>
+        ) : route.kind === "list" ? (
           <EventListPage page={route.page} />
         ) : route.kind === "registration" ? (
           <RegistrationPage slug={route.slug} page={route.page} />

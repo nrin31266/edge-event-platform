@@ -20,6 +20,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { formatEventDate, formatEventTime } from "@/features/events/format";
+import { localTicketLink } from "@/features/tickets/navigation";
 import type { RegistrationReceipt } from "./api";
 
 export function RegistrationSuccess({
@@ -29,6 +30,7 @@ export function RegistrationSuccess({
   receipt: RegistrationReceipt;
   backUrl: string;
 }) {
+  const ticketLink = localTicketLink(receipt.claimUrl, window.location.origin);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus(), []);
   const [revealed, setRevealed] = useState(false);
@@ -50,7 +52,7 @@ export function RegistrationSuccess({
     try {
       if (!navigator.clipboard?.writeText)
         throw new Error("Clipboard unavailable");
-      await navigator.clipboard.writeText(receipt.claimUrl);
+      await navigator.clipboard.writeText(ticketLink);
       setSaved(true);
       setNotice("Đã sao chép link vé. Hãy dán vào nơi riêng tư để lưu lại.");
     } catch {
@@ -66,7 +68,7 @@ export function RegistrationSuccess({
   function saveLink() {
     let objectUrl: string | undefined;
     try {
-      const content = `Edge Event Platform\n${receipt.eventTitle}\nNgười tham dự: ${receipt.attendeeName}\nMã vé: ${receipt.ticketCode}\n\nLink vé bí mật (không chia sẻ công khai):\n${receipt.claimUrl}\n`;
+      const content = `Edge Event Platform\n${receipt.eventTitle}\nNgười tham dự: ${receipt.attendeeName}\nMã vé: ${receipt.ticketCode}\n\nLink vé bí mật (không chia sẻ công khai):\n${ticketLink}\n`;
       objectUrl = URL.createObjectURL(
         new Blob([content], { type: "text/plain;charset=utf-8" }),
       );
@@ -145,6 +147,20 @@ export function RegistrationSuccess({
               chia sẻ link hoặc file vé công khai.
             </AlertDescription>
           </Alert>
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={
+              <a
+                href={ticketLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+              />
+            }
+          >
+            Mở vé QR (tab mới)
+          </Button>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button type="button" onClick={copyLink} disabled={copying}>
               <RiFileCopyLine aria-hidden="true" data-icon="inline-start" />
@@ -166,7 +182,7 @@ export function RegistrationSuccess({
               <Input
                 id="secret-claim-link"
                 readOnly
-                value={receipt.claimUrl}
+                value={ticketLink}
                 autoComplete="off"
                 spellCheck={false}
                 onFocus={(event) => event.currentTarget.select()}
@@ -187,9 +203,9 @@ export function RegistrationSuccess({
             </Button>
           )}
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Trang hiển thị vé QR sẽ được bổ sung trong phiên bản tiếp theo. Hãy
-            giữ link để sử dụng khi trang vé khả dụng. Hệ thống chưa cung cấp
-            trạng thái gửi email; bạn cần tự lưu link này.
+            Mở vé QR để xuất trình tại điểm check-in hoặc tải ảnh PNG. Hãy lưu
+            link để mở lại vé; bạn không cần đăng ký thêm lần nữa. Hệ thống chưa
+            cung cấp trạng thái gửi email, vì vậy bạn cần tự lưu link này.
           </p>
         </CardContent>
         <CardFooter>

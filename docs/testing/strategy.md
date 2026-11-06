@@ -79,11 +79,46 @@ place; use the integration suite for isolated destructive/negative scenarios.
    network responses; manual checks must not tamper with other contributors' data.
 5. Save the private claim URL using copy or the text download. Check clipboard
    failure fallback and file content privately, without attaching a live link to
-   screenshots or logs. There must be no ticket-page navigation or claim of email
-   delivery. The success view warns before leaving an unsaved receipt; it stores
+   screenshots or logs. **Mở vé QR** opens a separate tab; it must not
+   create another registration or claim email delivery. The success view warns before leaving an unsaved receipt; it stores
    no receipt/token in localStorage or sessionStorage.
 6. Check mobile/tablet/desktop layout, focus, status announcements, browser console,
    and the existing event list/detail states. These require actual browser evidence.
+
+## Ticket QR smoke procedure
+
+Use only local D1, simulated email, and a dedicated demo attendee. Do not print
+an issued claim URL or token in test reports or browser screenshots.
+
+1. Register once, save/copy the link, and open **Mở vé QR**. The original receipt
+   remains in its tab. Confirm attendee/event/ticket code, Vietnam times/location,
+   and confirmed status. F5 and a fresh tab must fetch the existing ticket without
+   sending another registration POST.
+2. Decode the displayed QR locally with the Staff scanner: its text must be exactly
+   the opaque `qrToken`/`rawToken`, not a claim URL, JSON, ticket code or PII. The
+   scanner adds the selected event ID when calling the existing check-in API.
+3. Choose **Tải QR PNG** and privately inspect the downloaded PNG. It must match
+   the displayed QR, have an opaque white quiet zone and a square size of at least
+   768px. No download starts automatically. Verify scanning on a real phone.
+4. Check a missing token (no API request), invalid token/missing ticket, offline
+   errors and retry. Never log native fetch errors: they may include a secret URL.
+5. Use isolated integration fixtures for checked-in/cancelled states. They must
+   clearly state used/cancelled and hide usable QR/download. A non-published event
+   also blocks QR presentation. Do not edit contributors' live local tickets to
+   force these states. Refresh confirms current server state; no live polling is claimed.
+6. Verify 375px/tablet/desktop layout, keyboard focus, download/new-tab behavior,
+   and existing event browsing/registration. Inspect request metadata privately:
+   no referrer, no browser storage/telemetry of tokens, no third-party QR requests.
+   Secret URLs can still appear in browser history; do not claim otherwise.
+7. Test the frontend-generated link from 5174 and a trusted LAN address. Copy/save
+   and open should retain that current origin. Backend email links still depend
+   on `APP_URL`; report mismatches without changing backend configuration.
+
+Ticket UI unit tests round-trip the actual QR raster through a decoder, check
+private fetch options and error classes, and test 5174/LAN link normalization.
+Integration tests issue a ticket through real Hono/D1 with simulated email, reopen
+it repeatedly, and verify only one registration plus used/cancelled presentation.
+These are not browser tests of PNG canvas/downloads, F5, or mobile layout.
 
 ## Unit tests
 

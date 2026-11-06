@@ -37,6 +37,17 @@ a database without the `events` table returns an API error. Follow the
 [smoke procedure](../testing/strategy.md#local-browser-smoke-procedure) for details.
 The existing `GET /api/` health endpoint remains available for terminal checks.
 
+New frontend copy/save/open actions keep ticket links on the origin currently
+open in the browser, including a LAN address or Vite port 5174. The backend still
+builds email links from `APP_URL`; existing saved/email links with the wrong host
+or port are not repaired automatically. Choose a stable reachable local address,
+start Vite with `pnpm dev --host 0.0.0.0` for a trusted LAN, and keep intended
+`APP_URL`/auth origins consistent when configuring the environment. A phone's
+`localhost` refers to the phone, not the development machine. Do not change
+backend/configuration as a frontend workaround, and never share a live ticket
+URL in issues, screenshots, or logs.
+
+
 ## Editor
 
 VS Code-compatible editors should install the workspace-recommended
@@ -256,7 +267,9 @@ pnpm dev
 
 The public frontend supports event browsing and attendee registration. Use the
 event detail action to open `/events/:slug/register`; it requires no attendee
-account. QR ticket rendering remains planned. Use `/api/docs` or HTTP requests to
+account. After registration, open the QR ticket or save the private link for
+`/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
+Use `/api/docs` or HTTP requests to
 try staff/admin accounts and backend flows; there is no staff/admin login UI yet.
 
 | Email               | Password         | Role  |
