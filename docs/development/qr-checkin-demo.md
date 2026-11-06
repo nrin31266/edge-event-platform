@@ -36,16 +36,42 @@
    Với hai lần quét như trên, vé có trạng thái `checked_in` và hai dòng
    audit mang kết quả `success` và `already_used`.
 
-## Điện thoại và kiểm thử
+## Checklist Android và iOS
 
 - Trên điện thoại, mở một origin HTTPS đã được nhóm cho phép sử dụng. Nếu dùng
   HTTPS để chuyển tiếp máy dev, cấu hình `APP_URL` và `BETTER_AUTH_URL` đúng
   origin HTTPS và dùng dữ liệu demo. `http://localhost` chỉ phù hợp khi trình
   duyệt chạy trên cùng thiết bị với server. HTTP qua IP LAN thường không cấp camera.
-- Kiểm tra camera sau, cấp quyền, từ chối quyền, hủy quét, mở lại, QR lạ,
-  giữ cùng QR trước camera và chuyển sang nhập tay. Máy quét nhận một kết quả
-  mỗi lượt mở camera. Logic này có unit test, còn quyền hệ điều hành, camera
-  và giải mã trên Safari/Chrome mobile cần chạy trên thiết bị thật.
+- [ ] Chạy trên Chrome Android và Safari iOS. Ghi lại phiên bản hệ điều hành,
+  trình duyệt và kết quả từng bước cho mỗi thiết bị.
+- [ ] Mở camera, cấp quyền và xác nhận ưu tiên camera sau. Thử lại với quyền
+  bị từ chối và kiểm tra hướng dẫn chuyển sang nhập tay.
+- [ ] Để camera đọc khung trống hoặc QR bị mờ trước khi đưa QR hợp lệ vào khung.
+  Preview tiếp tục hoạt động và vẫn đọc được QR hợp lệ.
+- [ ] Đóng camera khi đang chờ cấp quyền và khi đang preview. Mở lại, chuyển
+  ứng dụng rồi quay về. Xác nhận camera được nhả sau khi đóng và đọc được mã
+  sau khi mở lại.
+- [ ] Thử QR lạ và xác nhận trình duyệt không gọi API check-in. Giữ nguyên QR
+  hợp lệ trước camera và kiểm tra chỉ có một POST trong lượt mở đó. Chủ động
+  quét lại rồi kiểm tra phản hồi `409 TICKET_ALREADY_USED`.
+
+## Checklist D1 staging
+
+- [ ] Dùng Worker staging qua HTTPS đã được nhóm phê duyệt. Xác nhận binding
+  trỏ tới `edge-event-platform-staging`. Dùng hai phiên Staff thử nghiệm và
+  dữ liệu demo riêng.
+- [ ] Phát hành một vé mới ở event `published`. Gửi song song hai POST
+  `/api/check-in` cho cùng token và event từ hai phiên. Kỳ vọng một
+  `200` và một `409 TICKET_ALREADY_USED`.
+- [ ] Đọc D1 staging theo mã vé. Kỳ vọng một vé `checked_in`, một log
+  `success`, một log `already_used` và ID nhân viên ở log thành công khớp
+  `checked_in_by` của vé.
+- [ ] Thử token sai định dạng, sai event và thiếu phiên. Kiểm tra mã lỗi
+  tương ứng và xác nhận các request bị từ chối không đổi trạng thái vé.
+  Kiểm tra logs/traces và lưu bằng chứng đã che token, link claim và cookie.
+
+## Kiểm thử tự động
+
 - `pnpm test:integration` chạy lifecycle và concurrency trên D1 local qua
   Workers Vitest. Bài test gửi hai request song song, kiểm tra đúng một
   `200`, một `409` và audit tương ứng. Trigger thử nghiệm làm lỗi INSERT

@@ -205,6 +205,9 @@ describe("check-in", () => {
     const staffToken = await seedStaffSession();
     const cases = [
       [ticket.eventId, "invalid QR", 400, "VALIDATION_ERROR"],
+      [ticket.eventId, "tkn_invalid", 400, "VALIDATION_ERROR"],
+      [ticket.eventId, `${ticket.rawToken}\n`, 400, "VALIDATION_ERROR"],
+      [ticket.eventId, `tkn_${"x".repeat(4096)}`, 400, "VALIDATION_ERROR"],
       [ticket.eventId, `tkn_${crypto.randomUUID()}`, 404, "TICKET_INVALID"],
       [other.eventId, ticket.rawToken, 400, "TICKET_EVENT_MISMATCH"],
     ] as const;

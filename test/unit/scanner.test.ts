@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   cameraErrorMessage,
-  oncePerScan,
   parseScan,
 } from "../../src/react-app/features/checkin/scan";
 
@@ -21,14 +20,6 @@ describe("scanner input", () => {
     ).toBeNull();
     expect(parseScan("evt_demo", "tkn_invalid")).toBeNull();
     expect(parseScan("", token)).toBeNull();
-  });
-
-  it("forwards one detection per camera run", () => {
-    const submit = vi.fn();
-    const detect = oncePerScan(submit);
-    detect(token);
-    detect(token);
-    expect(submit).toHaveBeenCalledExactlyOnceWith(token);
   });
 
   it("provides feedback when camera access is denied or no camera exists", () => {

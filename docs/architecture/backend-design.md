@@ -433,23 +433,11 @@ export const registerEventSchema = z.object({
 export type RegisterEventInput = z.infer<typeof registerEventSchema>;
 ```
 
-#### File: `src/shared/schemas/checkin.ts`
+#### Schema check-in
 
-```typescript
-import { z } from "zod";
-
-export const checkinSchema = z.object({
-  rawToken: z
-    .string()
-    .startsWith(
-      "tkn_",
-      "Mã QR không đúng định dạng vé sự kiện (phải bắt đầu bằng 'tkn_')",
-    ),
-  eventId: z.string().min(1, "eventId không được để trống"),
-});
-
-export type CheckinInput = z.infer<typeof checkinSchema>;
-```
+[Schema dùng chung](../../src/shared/schemas/checkin.ts) kiểm tra `eventId`
+không rỗng và `rawToken` đúng 40 ký tự, gồm tiền tố `tkn_` và UUID v4 chữ thường.
+API trả `400 VALIDATION_ERROR` cho token sai định dạng trước bước băm và tra cứu.
 
 ---
 

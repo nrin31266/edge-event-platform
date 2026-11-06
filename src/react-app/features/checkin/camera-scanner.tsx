@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import QrScanner from "qr-scanner";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { cameraErrorMessage, oncePerScan } from "./scan";
+import { openCameraSession } from "./camera-session";
 
 export function CameraScanner({
   onScan,
@@ -12,56 +11,18 @@ export function CameraScanner({
   const [status, setStatus] = useState("Đang mở camera…");
   const [error, setError] = useState("");
 
+  const submitScan = useEffectEvent(onScan);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !window.isSecureContext || !navigator.mediaDevices) return;
-    let disposed = false;
-    let scanner: QrScanner | undefined;
-    let stream: MediaStream | undefined;
-    const detect = oncePerScan(onScan);
 
-    function stop() {
-      scanner?.destroy();
-      scanner = undefined;
-      for (const track of stream?.getTracks() ?? []) track.stop();
-      if (video && video.srcObject === stream) video.srcObject = null;
-    }
-
-    async function start(element: HTMLVideoElement) {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-        });
-        if (disposed) {
-          stop();
-          return;
-        }
-        element.srcObject = stream;
-        scanner = new QrScanner(element, ({ data }) => detect(data), {
-          returnDetailedScanResult: true,
-          maxScansPerSecond: 8,
-          onDecodeError: (cause) => {
-            if (disposed || cause === QrScanner.NO_QR_CODE_FOUND) return;
-            stop();
-            setError(
-              "Không thể đọc camera. Hãy tắt camera và nhập mã thủ công.",
-            );
-          },
-        });
-        await scanner.start();
-        if (!disposed) setStatus("Đưa mã QR vào giữa khung hình.");
-      } catch (cause) {
-        stop();
-        if (!disposed) setError(cameraErrorMessage(cause));
-      }
-    }
-
-    void start(video);
-    return () => {
-      disposed = true;
-      stop();
-    };
-  }, [onScan]);
+    return openCameraSession(video, {
+      onScan: (payload) => submitScan(payload),
+      onReady: () => setStatus("Đưa mã QR vào giữa khung hình."),
+      onError: setError,
+    });
+  }, []);
 
   const message =
     !window.isSecureContext || !navigator.mediaDevices
