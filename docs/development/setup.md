@@ -30,10 +30,12 @@ Before `pnpm dev`, follow [environment setup](#environment-and-secrets) and prep
 local D1 when business data is needed. Open the Vite URL printed in the terminal,
 normally [localhost:5173](http://localhost:5173). Local development and verification
 do not require Cloudflare login or remote resources.
-Select “Check Worker” in the shell; expect “Worker connected”. The browser fetches
-`GET /api/` and verifies `{"name":"Cloudflare"}`. On failure, it displays “Worker
-connection failed”; check the dev terminal and browser console. See the
+Open `/events` to browse published events, then select a card for `/events/:slug`.
+The UI fetches the public Worker APIs and displays an error with retry if the
+request fails. An empty database with migrations applied shows the empty state;
+a database without the `events` table returns an API error. Follow the
 [smoke procedure](../testing/strategy.md#local-browser-smoke-procedure) for details.
+The existing `GET /api/` health endpoint remains available for terminal checks.
 
 ## Editor
 

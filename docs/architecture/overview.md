@@ -16,12 +16,18 @@ compute platform targeted by this application. The backend is verified in the lo
 Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
 require separate run evidence.
 
-`src/react-app/main.tsx` mounts the minimal project shell. Its shadcn Badge, Card,
-and Button exercise the installed design foundation without fake business data.
-The “Check Worker” button fetches the existing Hono route in `src/worker/index.ts`,
-checks its `{"name":"Cloudflare"}` response, and announces success/failure in a live
-status region. This UI remains a connectivity baseline. The `/api/*` paths run the
-Worker before static assets, including document navigations to Swagger UI.
+`src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
+show a paginated list; `/events/:slug` shows event details. Native document links
+preserve browser history, reload, new tabs, and page context via `?page=` without a
+routing dependency. The existing SPA asset fallback serves these document URLs;
+`/api/*` continues to run the Worker before static assets.
+
+`src/react-app/features/events/` owns the local public DTO validation, same-origin
+API client, abortable request state, cards, feedback states, and pages. It consumes
+`{ events, pagination }` and direct event detail responses without changing shared
+contracts. Event dates use Unix milliseconds and display in `Asia/Ho_Chi_Minh`.
+The detail registration action is explicitly unavailable until registration UI is
+implemented; no registration request is issued.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`

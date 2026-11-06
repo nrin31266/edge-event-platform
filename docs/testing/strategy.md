@@ -11,7 +11,8 @@ Worker/D1 integration tests cover authentication, event visibility and paginatio
 registration atomicity, ticket claims, check-in, and cancellation. They run through
 `pnpm check` in GitHub Actions. Playwright E2E testing remains planned.
 
-Unit tests cover registration input normalization and confirmation-email safety.
+Unit tests cover registration input normalization, confirmation-email safety, and
+event browsing API response validation, URL parsing, and Vietnam date formatting.
 The Node tooling test checks the local D1 reset helper using temporary directories.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
@@ -28,16 +29,23 @@ secrets/generated output, and final git diff.
 
 ## Local browser smoke procedure
 
-1. Run `pnpm dev` and open its printed URL.
-2. Confirm the title is Edge Event Platform and “Foundation ready” renders.
-3. Confirm the centered responsive card, blue Badge/Button, rounded corners,
-   and loaded Raleway font. Check narrow and desktop widths for overflow.
-4. Tab to “Check Worker” and verify a visible focus indicator.
-5. Activate “Check Worker”; confirm the live status becomes “Worker connected”.
-   The same-origin fetch checks `GET /api/` for `{"name":"Cloudflare"}`.
-   Offline/network errors, non-success HTTP responses, or invalid JSON/body values
-   must produce “Worker connection failed”, not a false success.
-6. Inspect browser console/network for unexpected errors or failed assets.
+1. Run `pnpm dev` and open its printed URL at `/events`. Use an already migrated
+   local D1 database; setup and optional local fixtures are documented in
+   [development setup](../development/setup.md). Do not reset an existing DB for UI checks.
+2. Confirm the Edge Event header, Vietnamese hero, event cards, Luma/Stone/Blue
+   theme, and loaded Raleway font. Check 375px, tablet, and desktop widths for overflow.
+3. Open a card, reload `/events/:slug`, then use Back/Forward. Confirm the
+   selected list page survives in `?page=` and the back link.
+4. Verify nullable descriptions, long titles/locations, Vietnam date/time,
+   capacity, registrations, remaining spots, and full badges. The registration
+   button is disabled with a visible explanation; it must not issue a request.
+5. Check loading with network throttling, offline/API errors and retry, an empty
+   list, a missing event (API 404), an unknown UI path, and pagination boundaries.
+   Controlled API fixtures may exercise these states during a smoke check; product
+   code must always fetch the real API. Distinguish fixture evidence from real API evidence.
+6. Tab through navigation, card links, pagination, and retry; check visible focus,
+   headings, Vietnamese labels, and the skip link. Inspect console/network for
+   unexpected errors and failed assets. Check reduced-motion loading placeholders.
 7. Stop the dev server after verification.
 
 For a terminal connectivity check while the server runs (adjust the printed port):
@@ -77,6 +85,11 @@ time-constraint handling. Bootstrap fault injection verifies failed promotion
 removes the new user/credentials and permits retry. OpenAPI checks cover functional
 tags, bootstrap header security, admin list queries, and creation status codes.
 Email and analytics tests use a fixed UTC timestamp to verify Vietnam time output.
+
+Event browsing client integration tests bridge relative browser fetches to the
+real Worker and isolated D1. They verify list/detail DTO compatibility, nullable
+descriptions, millisecond timestamps, full capacity, empty lists, and detail 404s.
+These tests do not render the UI or verify browser history and responsive layout.
 
 API contract tests check direct resource/list responses, cancellation `204` with
 an empty body, compact error codes/details, malformed JSON, auth guards, API 404,
