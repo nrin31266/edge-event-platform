@@ -4,6 +4,7 @@ import {
   RiLayoutGridLine,
   RiShieldCheckLine,
   RiBarChart2Line,
+  RiTeamLine,
 } from "@remixicon/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export function DashboardShell({
   children,
 }: {
   user: AdminUser;
-  section?: "dashboard" | "events" | "analytics";
+  section?: "dashboard" | "events" | "analytics" | "staff";
   blocked?: boolean;
   children?: ReactNode;
 }) {
@@ -113,6 +114,16 @@ export function DashboardShell({
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                     <SidebarMenuItem>
+                      <SidebarMenuButton
+                        render={<a href="/admin/staff" />}
+                        isActive={section === "staff"}
+                        aria-current={section === "staff" ? "page" : undefined}
+                      >
+                        <RiTeamLine aria-hidden="true" />
+                        <span>Quản lý nhân viên</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
                       <SidebarMenuButton render={<a href="/events" />}>
                         <RiExternalLinkLine aria-hidden="true" />
                         <span>Sự kiện công khai</span>
@@ -146,7 +157,9 @@ export function DashboardShell({
                 ? "Quản lý sự kiện"
                 : section === "analytics"
                   ? "Thống kê tham dự"
-                  : "Dashboard"}
+                  : section === "staff"
+                    ? "Quản lý nhân viên"
+                    : "Dashboard"}
             </span>
           </div>
           <LogoutButton />

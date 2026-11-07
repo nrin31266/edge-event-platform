@@ -356,6 +356,59 @@ Summary and scan series are separate backend queries; concurrent activity may
 produce temporarily different totals. See the owning
 [analytics contract](../architecture/backend-design.md#admin-get-apiadmineventsidanalytics).
 
+## Admin Staff Management smoke procedure
+
+Run `pnpm dev --host localhost --port 5173 --strictPort` with the existing migrated
+local D1 and Admin account. Do not reset/seed, bootstrap another Admin or change
+secrets. These manual steps intentionally create one local Staff account; the
+automated tests create accounts only in the ephemeral test database.
+
+1. Sign in at `http://localhost:5173/admin/login`, then open **Quản lý nhân viên**
+   (`/admin/staff`). Compare names, emails, Staff roles and UTC+7 dates against
+   GET `/api/admin/staff` in Network. The API has no pagination. Check the empty
+   state with isolated automated fixtures rather than deleting local accounts.
+2. Submit blank fields, an invalid email, a one-character name and a password
+   shorter than 8 characters. Check field messages, focus and no POST request.
+3. Create one dedicated local Staff account using a unique `@example.test` email
+   and a password you keep privately. Expect HTTP 201, success notice, cleared
+   password and a refreshed list containing the account. No email is sent by
+   this Staff endpoint. Do not paste credentials or request bodies into reports,
+   logs, screenshots or Git. Reuse its email to verify 409 duplicate handling.
+4. In a separate incognito window, open `http://localhost:5173/staff/check-in` and
+   sign in with that Staff account. Verify Staff identity and scanner entry UI;
+   no ticket scan is needed for this test. Then visit `/admin/staff`: Admin access
+   must be denied. The original Admin window should remain signed in. This UI
+   does not implement account deletion; retain the test account deliberately.
+5. Throttle requests to check loading, pending/duplicate-submit locking, then
+   Offline/block requests for error and Retry. If a POST response is lost, refresh
+   the list before retrying because the server might already have created it.
+   Initial/list failure disables creation until the list loads successfully.
+6. With unsaved fields or a pending POST, wait 60 seconds or switch tabs and return
+   under 450ms latency. Same-Admin refresh must preserve the form and the pending
+   save; no new POST while access is unconfirmed. Logout/identity loss must discard
+   the form. Confirm 401 redirects and 403 denial via controlled tests; no local
+   role/database edits are necessary.
+7. Check 375px, tablet and desktop: stacked form, mobile Staff rows/desktop table,
+   long names/emails, no horizontal page overflow, keyboard labels/focus and live
+   success/errors. Open the URL directly, F5, Back/Forward and check the active
+   sidebar entry. Native document navigation intentionally discards unsaved Staff
+   input; there is no credential draft persistence.
+8. Smoke existing Admin login/logout, Event Management, Analytics and public
+   browsing/registration/tickets. Staff Scanner source/behavior is unchanged.
+
+`test/react/admin-staff.test.tsx` mounts the real Admin area, auth client and Staff
+form/list with only HTTP responses controlled. It covers field validation/focus,
+loading/empty/retry, success/list refresh, duplicate submission, 400/409/network,
+401/403, password clearing/no storage or logging, same-Admin revalidation and
+pending ownership, identity changes and revoked sessions. Unit tests validate
+Staff DTO parsing, safe errors, schema normalization, routes and network/abort
+handling. `test/integration/admin-staff-client.test.ts` uses actual Worker routes,
+Better Auth cookies and ephemeral D1 for list/create/duplicate, newly created
+Staff login, continued Admin access and rejected Staff/expired-session mutations.
+The full project gate retains Event, Analytics and session revalidation tests.
+Mounted DOM tests do not prove physical browser layout, F5 or BFCache behavior;
+use the Chrome steps above for those checks.
+
 ## Admin Event Management smoke procedure
 
 Use the existing local Admin and already migrated D1. Do not seed/reset data or

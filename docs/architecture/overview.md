@@ -85,7 +85,7 @@ in browser storage. Already dispatched saves are not automatically cancelled or
 repeated; their late results cannot update another identity's form. Frontend
 guards serve UX; server middleware
 remains authoritative. The responsive sidebar links to Dashboard, event management,
-attendance analytics and public events.
+attendance analytics, Staff management and public events.
 
 `features/admin/events/` owns `/admin/events`, `/admin/events/new`,
 `/admin/events/:id`, `/admin/events/:id/edit` and
@@ -115,6 +115,28 @@ redirect, 403 denial and retry flow. The report is loaded only after Admin acces
 is verified; Recharts is lazy-loaded with this route. No backend, auth, database,
 dependency or theme changes are required. Metric semantics and limitations are
 described in the [analytics API contract](backend-design.md#admin-get-apiadmineventsidanalytics).
+
+`features/admin/staff/` owns `/admin/staff`, under the same Admin guard, identity
+key and mutation gate. It lists real Staff accounts and creates them via the
+existing GET/POST `/api/admin/staff` endpoints. GET returns a direct array (no
+pagination); POST returns a direct account with HTTP 201. Both DTOs contain
+`id`, `name`, `email`, `role: "staff"` and ISO datetime `createdAt`. The form reuses
+`createStaffSchema`: trimmed name (2–50), trimmed/lowercase email and an initial
+password of at least 8 characters. The POST body contains only name/email/password.
+The server assigns Staff; no public signup or role selector is introduced.
+
+`admin/api.ts` shares the existing cookie/no-store HTTP transport and error class
+with Event/Analytics clients (the old Event error export remains an alias).
+Staff-specific response parsing strips extra fields and replaces raw API error
+messages/details with safe Vietnamese text. The form retains drafts and pending
+request ownership during same-Admin revalidation, denies new submits until access
+is confirmed and ignores results after identity loss/unmount. A successful create
+clears all fields, including the password, then reloads the list. A list or create
+401/403 removes the Staff form; 401 redirects to login and 403 shows denial.
+Credentials are never logged or stored in browser storage. The password exists
+only in the form/request until success or unmount; the browser's password manager
+remains user-controlled. No account editing/deletion, password reset, email
+invitation or server-side pagination is supported by this UI.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`

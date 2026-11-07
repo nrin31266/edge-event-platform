@@ -10,6 +10,7 @@ import { authClient } from "./auth-client";
 import { DashboardShell } from "./dashboard-shell";
 import { LoginPage } from "./login-page";
 import { LogoutButton } from "./logout-button";
+import { StaffManagementPage } from "./staff/staff-page";
 import { AdminLoading } from "./events/event-ui";
 
 const AnalyticsPage = lazy(() =>
@@ -63,7 +64,9 @@ export function AdminArea({ route }: { route: AdminRoute }) {
           ? "Quản lý sự kiện | Edge Event"
           : route === "analytics"
             ? "Thống kê tham dự | Edge Event"
-            : "Dashboard | Edge Event";
+            : route === "staff"
+              ? "Quản lý nhân viên | Edge Event"
+              : "Dashboard | Edge Event";
   }, [route]);
   useEffect(() => {
     if (redirect && !restoring) window.location.replace(redirect);
@@ -144,12 +147,13 @@ export function AdminArea({ route }: { route: AdminRoute }) {
               user={access.user}
               blocked={blocked}
               section={
-                route === "events" || route === "analytics"
+                route === "events" || route === "analytics" || route === "staff"
                   ? route
                   : "dashboard"
               }
             >
               {route === "events" ? <EventManagement /> : null}
+              {route === "staff" ? <StaffManagementPage /> : null}
               {route === "analytics" ? (
                 <Suspense fallback={<AdminLoading />}>
                   <AnalyticsPage />
