@@ -13,6 +13,10 @@ registration atomicity, ticket claims, check-in, and cancellation. They run thro
 
 Unit tests cover registration input normalization, confirmation-email safety, and
 event browsing API response validation, URL parsing, and Vietnam date formatting.
+React DOM tests run with `pnpm test:react` in Happy DOM, separately from the
+Workers/D1 runtime. They mount the real Staff page and scanner with deferred
+HTTP responses to verify that an unmounted scanner cannot expire a later login,
+while an active scanner still handles `401`. These tests also run in `pnpm check`.
 The Node tooling test checks the local D1 reset helper using temporary directories.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.

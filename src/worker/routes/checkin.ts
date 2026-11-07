@@ -1,7 +1,7 @@
 import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
-import { getDb, registrations, checkinLogs } from "../db";
+import { getDb, registrations, checkinLogs, events } from "../db";
 import { sha256Hex } from "../utils/crypto";
 import { authMiddleware, requireRole } from "../middlewares/auth";
 import { checkinSchema } from "../../shared/schemas/checkin";
@@ -27,11 +27,13 @@ checkinRoutes.post(
     const now = Date.now();
 
     // BƯỚC 1: Thực thi câu UPDATE có điều kiện khắt khe
-    const successLogId = `chk_${crypto.randomUUID().slice(0, 8)}`;
-    let checkinChanged = false;
+    const successLogId = `chk_${crypto.randomUUID()}`;
 
     try {
-      const [updateResult] = await c.env.DB.batch([
+      const [updateResult] = await c.env.DB.batch<{
+        ticketCode: string;
+        attendeeName: string;
+      }>([
         c.env.DB.prepare(`
             UPDATE registrations
             SET
@@ -41,7 +43,9 @@ checkinRoutes.post(
               updated_at = ?
             WHERE qr_token_hash = ?
               AND status = 'confirmed'
+              AND checked_in_at IS NULL
               AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
+            RETURNING ticket_code AS ticketCode, attendee_name AS attendeeName
           `).bind(now, staffId, now, tokenHash, eventId),
         c.env.DB.prepare(`
             INSERT INTO checkin_logs (
@@ -63,32 +67,21 @@ checkinRoutes.post(
           eventId,
         ),
       ]);
-      checkinChanged = updateResult.meta.changes === 1;
+      const checkedIn = updateResult.results[0];
+      if (checkedIn) return c.json({ ...checkedIn, checkedInAt: now });
     } catch {
       console.error(JSON.stringify({ event: "checkin_transaction_failed" }));
       return apiError(c, 500, "INTERNAL_ERROR", "Không thể hoàn tất check-in");
     }
 
-    // BƯỚC 2: Phân nhánh dựa trên kết quả thay đổi thực tế
-    if (checkinChanged) {
-      // Tìm thông tin vé vừa check-in để lấy registrationId
-      const regResult = await db
-        .select({
-          id: registrations.id,
-          attendeeName: registrations.attendeeName,
-          ticketCode: registrations.ticketCode,
-        })
-        .from(registrations)
-        .where(eq(registrations.qrTokenHash, tokenHash))
-        .limit(1);
-
-      const reg = regResult[0];
-      // Ghi log kiểm toán THÀNH CÔNG
-      return c.json({
-        ticketCode: reg?.ticketCode,
-        attendeeName: reg?.attendeeName,
-        checkedInAt: now,
-      });
+    // Audit rows require an existing event, including scans with an invalid token.
+    const [event] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.id, eventId))
+      .limit(1);
+    if (!event) {
+      return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
     }
 
     // NẾU changes === 0: Tra cứu lý do cụ thể và ghi log tương ứng
@@ -98,13 +91,12 @@ checkinRoutes.post(
         eventId: registrations.eventId,
         status: registrations.status,
         checkedInAt: registrations.checkedInAt,
-        ticketCode: registrations.ticketCode,
       })
       .from(registrations)
       .where(eq(registrations.qrTokenHash, tokenHash))
       .limit(1);
 
-    const logId = `chk_${crypto.randomUUID().slice(0, 8)}`;
+    const logId = `chk_${crypto.randomUUID()}`;
 
     if (regList.length === 0) {
       // Không tìm thấy mã hash
@@ -146,7 +138,11 @@ checkinRoutes.post(
       );
     }
 
-    if (existingTicket.status === "checked_in") {
+    if (
+      existingTicket.status === "checked_in" ||
+      (existingTicket.status === "confirmed" &&
+        existingTicket.checkedInAt !== null)
+    ) {
       // Vé đã dùng trước đó
       await db.insert(checkinLogs).values({
         id: logId,
@@ -161,7 +157,7 @@ checkinRoutes.post(
         c,
         409,
         "TICKET_ALREADY_USED",
-        `Vé đã được sử dụng trước đó lúc ${new Date(existingTicket.checkedInAt || 0).toLocaleTimeString("vi-VN")}`,
+        "Vé đã được sử dụng trước đó",
       );
     }
 
