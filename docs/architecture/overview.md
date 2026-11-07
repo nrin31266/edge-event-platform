@@ -75,6 +75,17 @@ The mutation context denies new submits until access is confirmed, including
 programmatic submits and expiry checked at dispatch time. A user-ID key resets
 all protected state on identity changes; anonymous, expired, malformed or denied
 access removes it. Mobile sidebar portals are removed while the form is hidden.
+Retryable background session failures (network/timeout, HTTP 408/429/5xx) retain
+only an already verified, matching and unexpired Admin owner in React memory.
+`use-admin-access.ts` tracks that verification separately from Better Auth's cached
+data: HTTP 503 enters a hidden/inert `interrupted` state with a Retry notice, never
+mutation permission. Same-Admin verification restores the original component and
+pending save; it does not remount/rehydrate fields or replay writes. Initial errors,
+401/403, malformed data, role/identity loss or expiry discard ownership. Clearing
+an error at the start of a retry is not proof of authorization; after denial,
+cached data cannot revive the prior owner. Confirmed logout invalidates ownership
+immediately even if the subsequent get-session call fails. Unknown errors also
+discard ownership. Error text/response bodies are never displayed or logged.
 Sessions still revalidate on focus, every minute and at expiration. Visibility
 and pagehide lock access synchronously; visible/pageshow revalidate through the
 same Better Auth client, and only the latest restore can release that lock.

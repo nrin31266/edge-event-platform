@@ -97,6 +97,7 @@ function deferred() {
 }
 let sessionReply: () => Promise<Response>;
 let saveReply: () => Promise<Response>;
+let logoutReply: () => Promise<Response>;
 let mutations: { method: string; body: unknown }[];
 let sessionRequests: number;
 beforeEach(() => {
@@ -104,6 +105,7 @@ beforeEach(() => {
   vi.setSystemTime(now);
   vi.spyOn(window.location, "replace").mockImplementation(() => {});
   sessionReply = async () => Response.json(session());
+  logoutReply = async () => Response.json({ success: true });
   saveReply = async () =>
     Response.json({
       ...event,
@@ -123,7 +125,7 @@ beforeEach(() => {
     }
     if (path === "/api/auth/sign-out") {
       sessionReply = async () => Response.json(null);
-      return Response.json({ success: true });
+      return logoutReply();
     }
     if (path.startsWith("/api/admin/events")) {
       if (init?.method === "POST" || init?.method === "PATCH") {
@@ -505,4 +507,228 @@ it("drops the form if a BFCache restore finds a revoked session", async () => {
   expect(original.isConnected).toBe(false);
   expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
   expect(leavingIsBlocked()).toBe(false);
+});
+
+function unavailable(status = 503) {
+  return Response.json(
+    { code: "TEST_SESSION_FAILURE", message: "Test only" },
+    { status },
+  );
+}
+async function retrySession(response: Promise<Response>) {
+  sessionReply = () => response;
+  fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+}
+it.each([false, true])(
+  "retains dirty create/edit fields and validation through 503 → retry → same Admin (edit=%s)",
+  async (edit) => {
+    await mount(edit);
+    draft();
+    fireEvent.change(screen.getByLabelText(/Bắt đầu/), {
+      target: { value: "2026-11-10T08:00" },
+    });
+    // Invalid slug preserves a real validation state without sending a save.
+    fireEvent.change(screen.getByLabelText(/Slug/), { target: { value: "!" } });
+    fireEvent.submit(form());
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    const original = form();
+    expect(screen.getByLabelText(/Slug/).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    await refresh(Promise.resolve(unavailable()));
+    expect(original.isConnected).toBe(true);
+    expect(original.closest("[hidden][inert]")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /Tạo bản nháp|Lưu thay đổi/ }),
+    ).toBeNull();
+    fireEvent.submit(original);
+    expect(mutations).toHaveLength(0);
+    const pending = deferred();
+    await retrySession(pending.promise);
+    expect(original.isConnected).toBe(true);
+    expect(original.closest("[hidden][inert]")).toBeTruthy();
+    await complete(pending);
+    expect(form()).toBe(original);
+    assertDraft();
+    expect((screen.getByLabelText(/Bắt đầu/) as HTMLInputElement).value).toBe(
+      "2026-11-10T08:00",
+    );
+    expect(screen.getByLabelText(/Slug/).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(leavingIsBlocked()).toBe(true);
+  },
+);
+it.each([false, true])(
+  "preserves pending POST/PATCH ownership and duplicate lock through 503 recovery (edit=%s)",
+  async (edit) => {
+    await mount(edit);
+    if (edit) draft();
+    else fillCreate();
+    const original = form();
+    const saving = deferred();
+    saveReply = () => saving.promise;
+    fireEvent.submit(original);
+    expect(mutations).toHaveLength(1);
+    await refresh(Promise.resolve(unavailable()));
+    expect(original.isConnected).toBe(true);
+    fireEvent.submit(original);
+    expect(mutations).toHaveLength(1);
+    expect(screen.queryByText("Đã tạo bản nháp")).toBeNull();
+    await retrySession(Promise.resolve(Response.json(session())));
+    expect(form()).toBe(original);
+    expect(
+      screen
+        .getByRole("button", { name: "Đang lưu…" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.submit(form());
+    expect(mutations).toHaveLength(1);
+    await complete(saving, Response.json(event));
+    expect(
+      screen.getByText(edit ? "Đã lưu thay đổi" : "Đã tạo bản nháp"),
+    ).toBeTruthy();
+    expect(leavingIsBlocked()).toBe(false);
+  },
+);
+it("keeps a save result private until session recovery, with no replay", async () => {
+  await mount();
+  fillCreate();
+  const saving = deferred();
+  saveReply = () => saving.promise;
+  fireEvent.submit(form());
+  await refresh(Promise.resolve(unavailable()));
+  await complete(saving, Response.json(event));
+  expect(screen.queryByRole("link", { name: "Xem sự kiện" })).toBeNull();
+  await retrySession(Promise.resolve(Response.json(session())));
+  expect(screen.getByText("Đã tạo bản nháp")).toBeTruthy();
+  expect(mutations).toHaveLength(1);
+});
+it("does not replay a failed save after 503 recovery", async () => {
+  await mount();
+  fillCreate();
+  const saving = deferred();
+  saveReply = () => saving.promise;
+  fireEvent.submit(form());
+  await refresh(Promise.resolve(unavailable()));
+  await complete(saving, unavailable(500));
+  await retrySession(Promise.resolve(Response.json(session())));
+  expect(screen.getByText("Chưa thể lưu sự kiện")).toBeTruthy();
+  assertDraft();
+  expect(mutations).toHaveLength(1);
+  saveReply = async () => Response.json(event);
+  fireEvent.submit(form());
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(mutations).toHaveLength(2);
+  expect(screen.getByText("Đã tạo bản nháp")).toBeTruthy();
+});
+it("retains the same form on a real transport rejection and recovers on retry", async () => {
+  await mount();
+  draft();
+  const original = form();
+  sessionReply = async () => {
+    throw new TypeError("Test offline");
+  };
+  await act(async () => {
+    auth.client?.$store.notify("$sessionSignal");
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(original.isConnected).toBe(true);
+  expect(original.closest("[hidden][inert]")).toBeTruthy();
+  await retrySession(Promise.resolve(Response.json(session())));
+  expect(form()).toBe(original);
+  assertDraft();
+});
+it.each([401, 403, 400])(
+  "discards private drafts on HTTP %s and does not resurrect them on a subsequent 503",
+  async (status) => {
+    await mount();
+    draft();
+    const original = form();
+    await refresh(Promise.resolve(unavailable(status)));
+    expect(original.isConnected).toBe(false);
+    await refresh(Promise.resolve(unavailable()));
+    expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
+    await retrySession(Promise.resolve(Response.json(session())));
+    expect(
+      (screen.getByLabelText(/Tên sự kiện/) as HTMLInputElement).value,
+    ).toBe("");
+  },
+);
+it.each([
+  null,
+  { user: { id: "admin-a" } },
+  session("admin-a", "staff"),
+  session("admin-a", "admin", now - 1),
+  session("admin-b"),
+])(
+  "discards a retained 503 draft when recovery confirms access/identity loss (%j)",
+  async (result) => {
+    await mount();
+    draft();
+    const original = form();
+    await refresh(Promise.resolve(unavailable()));
+    await retrySession(Promise.resolve(Response.json(result)));
+    expect(original.isConnected).toBe(false);
+    expect(leavingIsBlocked()).toBe(false);
+    if (result && "user" in result && result.user.id === "admin-b") {
+      expect(
+        (screen.getByLabelText(/Tên sự kiện/) as HTMLInputElement).value,
+      ).toBe("");
+    } else expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
+  },
+);
+it("never mounts an initial failed session and does not retry in a loop", async () => {
+  sessionReply = async () => unavailable();
+  render(
+    <StrictMode>
+      <AdminArea route="events" />
+    </StrictMode>,
+  );
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
+  const count = sessionRequests;
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(sessionRequests).toBe(count); // Normal minute polling remains enabled.
+});
+it("discards the retained 503 draft at the original verified expiry", async () => {
+  sessionReply = async () =>
+    Response.json(session("admin-a", "admin", now + 1_000));
+  await mount();
+  draft();
+  const original = form();
+  await refresh(Promise.resolve(unavailable()));
+  expect(original.isConnected).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(1_001));
+  expect(original.isConnected).toBe(false);
+  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+});
+it("discards ownership on confirmed logout even when get-session subsequently returns 503", async () => {
+  await mount();
+  draft();
+  const original = form();
+  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  sessionReply = async () => unavailable();
+  await act(async () => vi.advanceTimersByTimeAsync(10));
+  expect(original.isConnected).toBe(false);
+  expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
+});
+it("invalidates the latest verified owner when session refresh completes during a pending logout", async () => {
+  await mount();
+  draft();
+  const original = form();
+  const signingOut = deferred();
+  logoutReply = () => signingOut.promise;
+  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  await refresh(Promise.resolve(Response.json(session())));
+  expect(form()).toBe(original);
+  sessionReply = async () => unavailable();
+  await complete(signingOut, Response.json({ success: true }));
+  // Discard immediately on confirmed sign-out, before the delayed session signal.
+  expect(original.isConnected).toBe(false);
+  await act(async () => vi.advanceTimersByTimeAsync(10));
+  expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
 });

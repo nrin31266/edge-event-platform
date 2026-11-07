@@ -27,6 +27,15 @@ const query = (data: unknown) => ({
   isRefetching: false,
   error: null,
 });
+const verified = {
+  user: {
+    id: "test-user",
+    name: "Local Admin",
+    email: "admin@example.test",
+    role: "admin" as const,
+  },
+  expiresAt: now + 60_000,
+};
 const values = {
   email: " ADMIN@EXAMPLE.TEST ",
   password: "  ExamplePassword!  ",
@@ -73,7 +82,11 @@ describe("admin navigation and session guard", () => {
       kind: "loading",
     });
     expect(
-      getAdminAccess({ ...query(session()), isRefetching: true }, now),
+      getAdminAccess(
+        { ...query(session()), isRefetching: true },
+        now,
+        verified,
+      ),
     ).toMatchObject({
       kind: "revalidating",
       user: { id: "test-user", role: "admin" },
@@ -118,10 +131,61 @@ describe("admin navigation and session guard", () => {
     expect(getAdminAccess(query(session("staff")), now).kind).toBe("forbidden");
     expect(getAdminAccess(query(session("owner")), now).kind).toBe("error");
   });
-  it("fails closed on a network error even with cached admin data", () => {
+  it("fails closed without a verified owner even with cached data", () => {
     expect(
       getAdminAccess({ ...query(session()), error: new Error("offline") }, now),
     ).toEqual({ kind: "error" });
+    expect(
+      getAdminAccess({ ...query(session()), error: { status: 503 } }, now),
+    ).toEqual({ kind: "error" });
+    expect(
+      getAdminAccess({ ...query(session()), isRefetching: true }, now),
+    ).toEqual({ kind: "loading" });
+  });
+  it.each([0, 408, 429, 500, 502, 503, 504, 599])(
+    "retains a verified owner as blocked for retryable HTTP %s",
+    (status) => {
+      expect(
+        getAdminAccess(
+          { ...query(session()), error: { status } },
+          now,
+          verified,
+        ),
+      ).toEqual({ kind: "interrupted", user: verified.user });
+    },
+  );
+  it.each([400, 401, 403, 404, 422])(
+    "does not retain cached Admin on nonretryable HTTP %s",
+    (status) => {
+      expect(
+        getAdminAccess(
+          { ...query(session()), error: { status } },
+          now,
+          verified,
+        ).kind,
+      ).toBe(status === 401 ? "anonymous" : "error");
+    },
+  );
+  it("never treats expired, changed or malformed cache as a retained owner", () => {
+    for (const data of [
+      null,
+      {},
+      session("staff"),
+      { ...session(), user: { ...session().user, id: "another-admin" } },
+    ])
+      expect(
+        getAdminAccess(
+          { ...query(data), error: { status: 503 } },
+          now,
+          verified,
+        ).kind,
+      ).toBe("error");
+    expect(
+      getAdminAccess({ ...query(session()), error: { status: 503 } }, now, {
+        ...verified,
+        expiresAt: now,
+      }).kind,
+    ).toBe("error");
   });
 });
 

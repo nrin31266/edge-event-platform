@@ -198,6 +198,19 @@ polling and delayed responses without waiting a real minute. The original blocke
 was reproduced as a disconnected form DOM node and discarded pending-save state
 during an otherwise valid same-Admin refresh.
 
+Transient-failure regressions use real Better Auth HTTP/session transitions:
+503 → Retry → delayed same-Admin success must retain the exact create/edit form
+DOM node, title, description, date and validation state. During failure/retry,
+hidden/inert controls and the mutation context block even programmatic submits.
+Pending POST/PATCH tests retain their original submitter/result and duplicate
+lock; writes completing during uncertainty remain hidden until verification,
+failed writes require an explicit retry, and no write is automatically replayed.
+Network rejection, initial 503 without an owner, verified expiry during outage,
+401/403 followed by 503, malformed/revoked/Staff/different-Admin recovery and
+confirmed logout followed by 503 exercise the discard boundary. Only transport
+is mocked; the auth hook and session atom remain real. Unit tests cover retryable
+status classification and rejection of unverified/expired/mismatched owners.
+
 Coverage includes dirty create/edit inputs, a delayed 450ms refresh, hidden/inert
 content and blocked programmatic submits, pending create/PATCH ownership, duplicate
 submission locks, saves completing during refresh, failed saves/retry, local expiry
@@ -245,6 +258,15 @@ no seed/reset, role edits or changes to another member's event):
    public browsing/registration/tickets and `/staff/check-in`. Session polling,
    CSRF and backend authorization must remain enabled. No real secrets or cookie
    values should be copied into screenshots, logs or reports.
+8. With a dirty create/edit form, temporarily make only get-session return 503
+   (for example a local DevTools response override), or use Offline. Trigger tab
+   visibility refresh. The draft must stay mounted but hidden/inert, with a Retry
+   notice. Restore the original response/network, then Retry: every draft field
+   and validation state must return. Repeat with a pending save and verify only
+   one POST/PATCH, and a result only after that request actually settles. A lost
+   write response has unknown outcome; inspect existing data before explicit retry.
+   Use isolated automated cases for 401/403/revocation/role changes rather than
+   modifying local accounts, cookies or database roles just to test denial.
 
 Wrong-password coverage is split at the HTTP boundary. The `auth-http` Vitest
 project runs `test/runtime/admin-auth-http.test.ts` in a Node test runner, but the

@@ -1,10 +1,12 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { RiLogoutBoxRLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { signOutAdmin } from "./auth-actions";
+import { AdminSessionReset } from "./mutation-access";
 
 export function LogoutButton() {
+  const resetSessionOwner = useContext(AdminSessionReset);
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +17,7 @@ export function LogoutButton() {
     setError(null);
     const message = await signOutAdmin();
     if (!message) {
+      resetSessionOwner();
       window.location.replace("/admin/login");
       return;
     }

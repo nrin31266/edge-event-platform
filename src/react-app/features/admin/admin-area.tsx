@@ -4,7 +4,8 @@ import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { getAdminAccess, sessionExpiresAt, type AdminRoute } from "./access";
+import type { AdminRoute } from "./access";
+import { useAdminAccess } from "./use-admin-access";
 import { EventManagement } from "./events/event-management";
 import { authClient } from "./auth-client";
 import { DashboardShell } from "./dashboard-shell";
@@ -18,7 +19,7 @@ const AnalyticsPage = lazy(() =>
     default: module.AnalyticsPage,
   })),
 );
-import { AdminMutationAccess } from "./mutation-access";
+import { AdminMutationAccess, AdminSessionReset } from "./mutation-access";
 
 function SessionLoading({ retained = false }: { retained?: boolean }) {
   return (
@@ -38,8 +39,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
   const { refetch } = query;
   const [restoring, setRestoring] = useState(false);
   const [, tick] = useState(0);
-  const expiresAt = sessionExpiresAt(query.data);
-  const access = getAdminAccess(query);
+  const { access, expiresAt, invalidate } = useAdminAccess(query);
   const blocked = restoring || access.kind !== "admin";
   const canMutate = useCallback(
     () =>
@@ -117,12 +117,34 @@ export function AdminArea({ route }: { route: AdminRoute }) {
   }, [refetch]);
 
   if (
-    (access.kind === "admin" || access.kind === "revalidating") &&
+    (access.kind === "admin" ||
+      access.kind === "revalidating" ||
+      access.kind === "interrupted") &&
     route !== "login"
   )
     return (
       <>
-        {blocked ? <SessionLoading retained /> : null}
+        {access.kind === "interrupted" ? (
+          <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-5 px-5">
+            <Alert variant="destructive">
+              <AlertTitle>Chưa thể xác minh lại phiên</AlertTitle>
+              <AlertDescription>
+                Kết nối tạm thời gián đoạn. Bản nháp và thao tác đang xử lý được
+                giữ nguyên; khu vực quản trị tạm khóa đến khi phiên được xác
+                minh lại.
+              </AlertDescription>
+            </Alert>
+            <Button
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              Thử lại
+            </Button>
+          </main>
+        ) : blocked ? (
+          <SessionLoading retained />
+        ) : null}
         <div
           hidden={blocked}
           inert={blocked}
@@ -143,23 +165,27 @@ export function AdminArea({ route }: { route: AdminRoute }) {
           {/* Same Admin: preserve the React owner, including pending saves.
               Different Admin: discard all private state before showing it. */}
           <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
-            <DashboardShell
-              user={access.user}
-              blocked={blocked}
-              section={
-                route === "events" || route === "analytics" || route === "staff"
-                  ? route
-                  : "dashboard"
-              }
-            >
-              {route === "events" ? <EventManagement /> : null}
-              {route === "staff" ? <StaffManagementPage /> : null}
-              {route === "analytics" ? (
-                <Suspense fallback={<AdminLoading />}>
-                  <AnalyticsPage />
-                </Suspense>
-              ) : null}
-            </DashboardShell>
+            <AdminSessionReset.Provider value={invalidate}>
+              <DashboardShell
+                user={access.user}
+                blocked={blocked}
+                section={
+                  route === "events" ||
+                  route === "analytics" ||
+                  route === "staff"
+                    ? route
+                    : "dashboard"
+                }
+              >
+                {route === "events" ? <EventManagement /> : null}
+                {route === "staff" ? <StaffManagementPage /> : null}
+                {route === "analytics" ? (
+                  <Suspense fallback={<AdminLoading />}>
+                    <AnalyticsPage />
+                  </Suspense>
+                ) : null}
+              </DashboardShell>
+            </AdminSessionReset.Provider>
           </AdminMutationAccess.Provider>
         </div>
       </>
@@ -168,6 +194,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     restoring ||
     access.kind === "loading" ||
     access.kind === "revalidating" ||
+    access.kind === "interrupted" ||
     redirect
   )
     return <SessionLoading />;
