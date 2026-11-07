@@ -62,6 +62,93 @@ data URL. Cancelled/used tickets and non-published events do not offer a usable
 QR or download. Staff check-in remains the authoritative status check; attendees
 can refresh the displayed status. No scanner/check-in API behavior changes.
 
+`features/admin/` owns the lazy-loaded `/admin/login` and `/admin` frontend.
+The existing Better Auth React client calls same-origin `/api/auth` with cookies:
+`signIn.email`, `useSession`/`get-session`, and `signOut`. No browser token or
+credential persistence is added. Native auth errors are mapped separately from
+the business API error envelope. `200 null` is anonymous; only a validated,
+unexpired Admin session renders the shell. Initial loading and errors fail closed;
+Staff sees a denial with logout instead of a nonexistent Staff route. Background
+revalidation of an unexpired cached Admin keeps the protected subtree mounted,
+hidden and inert, preserving dirty event forms and ownership of pending saves.
+The mutation context denies new submits until access is confirmed, including
+programmatic submits and expiry checked at dispatch time. A user-ID key resets
+all protected state on identity changes; anonymous, expired, malformed or denied
+access removes it. Mobile sidebar portals are removed while the form is hidden.
+Retryable background session failures (network/timeout, HTTP 408/429/5xx) retain
+only an already verified, matching and unexpired Admin owner in React memory.
+`use-admin-access.ts` tracks that verification separately from Better Auth's cached
+data: HTTP 503 enters a hidden/inert `interrupted` state with a Retry notice, never
+mutation permission. Same-Admin verification restores the original component and
+pending save; it does not remount/rehydrate fields or replay writes. Initial errors,
+401/403, malformed data, role/identity loss or expiry discard ownership. Clearing
+an error at the start of a retry is not proof of authorization; after denial,
+cached data cannot revive the prior owner. Confirmed logout invalidates ownership
+immediately even if the subsequent get-session call fails. Unknown errors also
+discard ownership. Error text/response bodies are never displayed or logged.
+Sessions still revalidate on focus, every minute and at expiration. Visibility
+and pagehide lock access synchronously; visible/pageshow revalidate through the
+same Better Auth client, and only the latest restore can release that lock.
+Document navigation preserves reload/history; a back/forward-cache restore
+rechecks the session before showing retained content. Dirty forms register a
+beforeunload warning only until save success or unmount; drafts are never stored
+in browser storage. Already dispatched saves are not automatically cancelled or
+repeated; their late results cannot update another identity's form. Frontend
+guards serve UX; server middleware
+remains authoritative. The responsive sidebar links to Dashboard, event management,
+attendance analytics, Staff management and public events.
+
+`features/admin/events/` owns `/admin/events`, `/admin/events/new`,
+`/admin/events/:id`, `/admin/events/:id/edit` and
+`/admin/events/:id/registrations`. They share the Admin session guard and shell.
+The client uses the existing five Admin Event APIs with same-origin cookies and
+validates their direct event, `{ events, pagination }` and
+`{ registrations, pagination }` responses. Create always makes a draft; only
+supported, changed fields enter PATCH requests. Forms reuse the shared Zod
+schemas, interpret date inputs as Vietnam time (UTC+7), preserve milliseconds and
+send Unix milliseconds. Terminal statuses cannot reopen; capacity cannot fall
+below known active registrations. The server rechecks concurrent changes.
+Native document navigation preserves direct URLs, F5 and Back/Forward. API 401
+redirects to login; 403 shows denial. No token storage, registration cancellation,
+export, event deletion or backend changes are introduced.
+
+`features/admin/analytics/` owns `/admin/analytics?eventId=...&page=...` under
+the same Admin guard. The selector pages through the real Admin event list (50
+per page); native GET navigation preserves selection on reload and Back/Forward.
+The existing Admin client validates the direct analytics DTO at runtime and
+fetches event detail for location and schedule. Six KPI cards use backend counts
+and percentage values, with no client-side division. Recharts/shadcn render
+successful scans in 15-minute buckets and all scan results, with accessible data
+tables and explicit empty states. Dates use Vietnam time; unknown scan result
+codes retain a text label. Manual refresh discards stale content while loading;
+cancelled requests cannot publish data. API errors reuse the existing 401 login
+redirect, 403 denial and retry flow. The report is loaded only after Admin access
+is verified; Recharts is lazy-loaded with this route. No backend, auth, database,
+dependency or theme changes are required. Metric semantics and limitations are
+described in the [analytics API contract](backend-design.md#admin-get-apiadmineventsidanalytics).
+
+`features/admin/staff/` owns `/admin/staff`, under the same Admin guard, identity
+key and mutation gate. It lists real Staff accounts and creates them via the
+existing GET/POST `/api/admin/staff` endpoints. GET returns a direct array (no
+pagination); POST returns a direct account with HTTP 201. Both DTOs contain
+`id`, `name`, `email`, `role: "staff"` and ISO datetime `createdAt`. The form reuses
+`createStaffSchema`: trimmed name (2–50), trimmed/lowercase email and an initial
+password of at least 8 characters. The POST body contains only name/email/password.
+The server assigns Staff; no public signup or role selector is introduced.
+
+`admin/api.ts` shares the existing cookie/no-store HTTP transport and error class
+with Event/Analytics clients (the old Event error export remains an alias).
+Staff-specific response parsing strips extra fields and replaces raw API error
+messages/details with safe Vietnamese text. The form retains drafts and pending
+request ownership during same-Admin revalidation, denies new submits until access
+is confirmed and ignores results after identity loss/unmount. A successful create
+clears all fields, including the password, then reloads the list. A list or create
+401/403 removes the Staff form; 401 redirects to login and 403 shows denial.
+Credentials are never logged or stored in browser storage. The password exists
+only in the form/request until success or unmount; the browser's password manager
+remains user-controlled. No account editing/deletion, password reset, email
+invitation or server-side pagination is supported by this UI.
+
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
 and `dist/edge_event_platform/`. Wrangler consumes the build-generated config.
@@ -90,7 +177,7 @@ These implemented APIs do not establish completion of the planned product UI.
 Frontend `@/*` resolves to `src/react-app/*` in TypeScript and Vite, without
 `baseUrl`. Keep shadcn components in `src/react-app/components/ui/`; the complete
 installed collection and its dependencies are intentional, including Recharts for
-the chart primitive. The analytics dashboard UI is not implemented yet.
+the attendance charts.
 
 Preset `b1aIuQ2XC`: Luma (`base-luma`), Stone base, Blue theme and charts, Raleway,
 inherited heading font, Remix Icon, Large radius, subtle menu accent, and
@@ -130,12 +217,12 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-The frontend serves event browsing, attendee registration, QR ticket claims and
-the Staff/Admin scanner using the documented API contracts and shared types.
+The frontend serves event browsing, attendee registration, QR ticket claims,
+the Staff/Admin scanner, Admin login, Admin event management and attendance analytics using the
+documented API contracts and shared types.
 See the [QR check-in demo](../development/qr-checkin-demo.md).
-Admin screens and the analytics dashboard remain frontend work. Team approval of
-schema and shared contracts is a human review step; implementation and passing
-local tests do not imply approval.
+Team approval of schema and shared contracts is a human review step; implementation and passing local tests do not
+imply approval.
 
 ## Decisions and evidence
 

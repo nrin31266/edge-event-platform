@@ -6,6 +6,13 @@ import { RegistrationPage } from "@/features/registration/registration-page";
 import { lazy, Suspense } from "react";
 import { parseTicketRoute } from "@/features/tickets/navigation";
 import { parseEventRoute } from "@/features/events/navigation";
+import { parseAdminRoute } from "@/features/admin/access";
+
+const AdminArea = lazy(() =>
+  import("@/features/admin/admin-area").then((module) => ({
+    default: module.AdminArea,
+  })),
+);
 
 const TicketPage = lazy(() =>
   import("@/features/tickets/ticket-page").then((module) => ({
@@ -34,8 +41,22 @@ export default function App() {
 
 function PublicApp() {
   const url = new URL(window.location.href);
+  const adminRoute = parseAdminRoute(url);
   const ticketRoute = parseTicketRoute(url);
   const route = parseEventRoute(url);
+  if (adminRoute) {
+    return (
+      <Suspense
+        fallback={
+          <p role="status" className="p-8 text-muted-foreground">
+            Đang tải khu vực quản trị…
+          </p>
+        }
+      >
+        <AdminArea route={adminRoute} />
+      </Suspense>
+    );
+  }
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <a

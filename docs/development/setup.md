@@ -43,9 +43,9 @@ builds email links from `APP_URL`; existing saved/email links with the wrong hos
 or port are not repaired automatically. Choose a stable reachable local address,
 start Vite with `pnpm dev --host 0.0.0.0` for a trusted LAN, and keep intended
 `APP_URL`/auth origins consistent when configuring the environment. A phone's
-`localhost` refers to the phone, not the development machine. Do not change
-backend/configuration as a frontend workaround, and never share a live ticket
-URL in issues, screenshots, or logs.
+`localhost` refers to the phone, not the development machine. Follow the explicit
+[local auth origin setup](#admin-login-over-local-wi-fi) for Admin login; never
+share a live ticket URL in issues, screenshots, or logs.
 
 
 ## Editor
@@ -270,8 +270,68 @@ event detail action to open `/events/:slug/register`; it requires no attendee
 account. After registration, open the QR ticket or save the private link for
 `/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
 Staff/Admin can sign in and scan tickets at `/staff/check-in`; see
-[the QR check-in demo](qr-checkin-demo.md). Use `/api/docs` or HTTP requests to
-try the other backend flows.
+[the QR check-in demo](qr-checkin-demo.md).
+
+Open `/admin/login` for the internal login form. `/admin` requires an Admin
+session; Staff sees an access-denied screen and may sign out to switch accounts.
+The shell provides event management, attendance analytics, public-event navigation
+and logout. `/admin/analytics` selects an event; the event detail page also links
+directly to its report. See the [analytics smoke procedure](../testing/strategy.md#attendance-analytics-smoke-procedure)
+for local verification using existing data without seeding/resetting D1.
+`/api/docs` remains available for backend
+flows. Frontend auth uses the browser-managed HttpOnly session cookie, not the
+Swagger bearer credential.
+
+Use `pnpm dev --host localhost --port 5173 --strictPort`, then open
+`http://localhost:5173/admin/login`, matching the checked-in `BETTER_AUTH_URL`.
+A different port, `127.0.0.1`, or LAN IP is a different origin and can fail Better
+Auth's origin checks unless explicitly allowed below. Use an existing local account. If no Admin exists, follow
+the separately authorized bootstrap procedure below (the endpoint also works
+locally); the UI never seeds or creates accounts. Do not reset/seed an existing
+database merely to test login, and do not overwrite existing local secrets.
+
+### Admin login over local Wi-Fi
+
+Vite development explicitly trusts `http://localhost:5173` and
+`http://192.168.1.13:5173` in `src/worker/auth.ts`. This is an exact allowlist,
+enabled only when Vite's `import.meta.env.DEV === true`. A production build and
+non-Vite runtimes retain the configured Better Auth base origin alone. No
+wildcard, CSRF bypass, cookie domain override or Admin role bypass is enabled.
+See [Better Auth trustedOrigins](https://better-auth.com/docs/reference/options#trustedorigins)
+and [Vite environment flags](https://vite.dev/guide/env-and-mode#built-in-constants).
+
+For the current laptop IP, start (or restart the existing server with):
+
+```bash
+pnpm dev --host 0.0.0.0 --port 5173 --strictPort
+```
+
+On the same trusted Wi-Fi, open `http://192.168.1.13:5173/admin/login` on iPhone.
+Use the existing Admin, then check `/admin`, F5, analytics, logout and Back.
+Laptop login at `http://localhost:5173/admin/login` continues to work. The auth
+client stays same-origin at `/api/auth`, with `credentials: include`; it must not
+point the phone at `localhost`. Cookies are host-only, HttpOnly and SameSite=Lax;
+the existing HTTP baseURL produces non-Secure cookies locally, while an HTTPS
+production baseURL retains Secure cookies. Each host has its own browser cookie;
+logging in on the laptop does not sign the phone in.
+
+No `.dev.vars` change, account bootstrap or D1 migration/seed/reset is needed.
+If DHCP changes the laptop IP, update the exact development LAN origin in auth
+and its regression test; do not broaden the allowlist. Keep port 5173 fixed.
+
+Troubleshoot in order: HTTP 403 `INVALID_ORIGIN` is an origin rejection before
+credentials; HTTP 401 `INVALID_EMAIL_OR_PASSWORD` is a credential rejection.
+If sign-in is 200 but get-session is null, inspect cookie storage/sending for the
+same scheme/host: HttpOnly cookies are not visible through `document.cookie`.
+Never paste session tokens or credentials into logs or reports.
+
+After login, open `/admin/events`. Use **Tạo sự kiện** for a draft, then its detail
+page to edit/publish or view registrations. List filters and pagination are in
+the URL. Event forms always use Vietnam time (UTC+7), regardless of the machine
+timezone. Use a dedicated event you own for smoke tests: changing an event to
+completed/cancelled cannot be undone through the API. Existing attendee rows are
+read-only in this UI. See the [Admin Event smoke procedure](../testing/strategy.md#admin-event-management-smoke-procedure)
+for negative scenarios and browser checks. Do not seed/reset a local DB to test it.
 
 | Email               | Password         | Role  |
 | ------------------- | ---------------- | ----- |

@@ -17,6 +17,11 @@ React DOM tests run with `pnpm test:react` in Happy DOM, separately from the
 Workers/D1 runtime. They mount the real Staff page and scanner with deferred
 HTTP responses to verify that an unmounted scanner cannot expire a later login,
 while an active scanner still handles `401`. These tests also run in `pnpm check`.
+Analytics DOM tests use the real client, schema and charts with controlled HTTP
+responses and a measured chart container (Happy DOM has no layout engine). They
+cover percentages/zeroes, Vietnam labels, accessible tables, selection/pagination,
+loading/refresh, empty states, network retry and API 401/403. Visual responsiveness
+still requires the Chrome smoke procedure below.
 The Node tooling test checks the local D1 reset helper using temporary directories.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
@@ -166,11 +171,310 @@ and safe unexpected failures. Fault injection distinguishes real duplicate email
 slug constraints from unrelated DB failures. Both demo scripts consume the same
 direct responses; Better Auth retains its native response/cookie/header behavior.
 
-The local-seed test alone applies the development fixture to an isolated D1
-database. It verifies both demo passwords through real Better Auth sign-in, role
+The local-seed and Admin auth client tests apply the development fixture to isolated D1
+databases. The local-seed test verifies both demo passwords through real Better Auth sign-in, role
 checks, session invalidation and reseeding without destroying edited events,
 registrations or counters. The shared migration setup does not seed accounts, so
 bootstrap tests still start without an admin. No local/remote user database is reset.
+
+Admin auth UI unit tests exercise shared form validation, duplicate submission,
+native Better Auth errors/network failures, session-null handling, expiry,
+Admin/Staff access and public-route isolation. Client integration tests use the
+installed Better Auth React client against the Worker with an isolated fixture
+database and a test cookie jar. They cover sign-in, a fresh client restoring the
+cookie, Staff denial, server-side expiry and logout. A separate controlled HTTP
+transport verifies that the real client preserves `401` and
+`INVALID_EMAIL_OR_PASSWORD`, the frontend displays its Vietnamese credential error,
+and `200 null` remains anonymous. These tests do not render React components or
+automate browser history/mobile layout.
+
+### Mounted Admin session revalidation regression
+
+`test/react/admin-session-refresh.test.tsx` mounts the real Admin area, shell,
+create/edit form and submitter in Strict Mode. Each case uses the installed Better
+Auth React client with controlled HTTP responses; neither the session hook nor
+the form is replaced with a mock. Fake timers exercise the actual 60-second
+polling and delayed responses without waiting a real minute. The original blocker
+was reproduced as a disconnected form DOM node and discarded pending-save state
+during an otherwise valid same-Admin refresh.
+
+Transient-failure regressions use real Better Auth HTTP/session transitions:
+503 → Retry → delayed same-Admin success must retain the exact create/edit form
+DOM node, title, description, date and validation state. During failure/retry,
+hidden/inert controls and the mutation context block even programmatic submits.
+Pending POST/PATCH tests retain their original submitter/result and duplicate
+lock; writes completing during uncertainty remain hidden until verification,
+failed writes require an explicit retry, and no write is automatically replayed.
+Network rejection, initial 503 without an owner, verified expiry during outage,
+401/403 followed by 503, malformed/revoked/Staff/different-Admin recovery and
+confirmed logout followed by 503 exercise the discard boundary. Only transport
+is mocked; the auth hook and session atom remain real. Unit tests cover retryable
+status classification and rejection of unverified/expired/mismatched owners.
+
+Coverage includes dirty create/edit inputs, a delayed 450ms refresh, hidden/inert
+content and blocked programmatic submits, pending create/PATCH ownership, duplicate
+submission locks, saves completing during refresh, failed saves/retry, local expiry
+while a refresh is pending, revoked sessions, Staff denial, identity changes with
+late save results, real visibility refresh, logout and dirty-state cleanup after
+save. The mobile sidebar test also checks that its portal disappears while the
+protected form remains mounted. Existing backend/Staff scanner tests are retained.
+
+BFCache tests dispatch pagehide/pageshow with explicit persisted metadata because
+Happy DOM aliases PageTransitionEvent to Event and drops that constructor option.
+They verify retained hidden state, successful restoration and revoked-session
+denial, but do not replace a real Chrome back/forward-cache check. The beforeunload
+test checks conditional cancellation; browser warning text/eligibility remains
+browser-controlled. Assertions wait for Better Auth's actual 10ms logout signal.
+
+Chrome regression procedure (use an existing Admin and a dedicated local event;
+no seed/reset, role edits or changes to another member's event):
+
+1. Open `/admin/events/new`, enter an unsaved title and description. In DevTools,
+   use a custom throttling profile with about 450ms latency. Wait at least 60
+   seconds for get-session polling, or switch to another browser tab and return.
+   While session access is being checked, protected controls must be hidden and
+   unavailable. Afterwards the original values must remain, with no POST.
+2. Repeat on `/admin/events/:id/edit`, changing title/description. Verify the
+   draft survives repeated refreshes and that the event detail is not refetched
+   simply because the auth query refreshed.
+3. Start a save with throttling enabled, switch tabs and return while POST/PATCH
+   is pending. After both requests settle, verify the success/error belongs to
+   the same form. Repeated clicks/Enter must not create another mutation. A failed
+   save retains input and permits an explicit retry only after access is confirmed.
+4. Try leaving a dirty page and cancel the browser warning. After a successful
+   save, navigation must no longer warn. Accepting a reload intentionally discards
+   an in-memory draft; this fix does not persist drafts across document reloads.
+5. With a dirty form in tab A, sign out in tab B, then return to A. Confirm its
+   private form disappears and Admin operations are unavailable. A subsequent
+   login, including another Admin identity, must not inherit the old draft.
+   Staff/role-loss cases are covered by controlled tests; do not modify local DB
+   roles merely to reproduce them.
+6. Navigate away from a dirty page deliberately, then Back/Forward. If Chrome
+   restores from BFCache, content must stay hidden until a fresh session check;
+   same-Admin state survives while invalid access is denied. A cache miss is a
+   full document load and cannot preserve an in-memory draft. Check an open mobile
+   sidebar at 375px too: it must disappear during revalidation.
+7. Recheck Admin login/logout, event list/detail, create/edit, registrations,
+   public browsing/registration/tickets and `/staff/check-in`. Session polling,
+   CSRF and backend authorization must remain enabled. No real secrets or cookie
+   values should be copied into screenshots, logs or reports.
+8. With a dirty create/edit form, temporarily make only get-session return 503
+   (for example a local DevTools response override), or use Offline. Trigger tab
+   visibility refresh. The draft must stay mounted but hidden/inert, with a Retry
+   notice. Restore the original response/network, then Retry: every draft field
+   and validation state must return. Repeat with a pending save and verify only
+   one POST/PATCH, and a result only after that request actually settles. A lost
+   write response has unknown outcome; inspect existing data before explicit retry.
+   Use isolated automated cases for 401/403/revocation/role changes rather than
+   modifying local accounts, cookies or database roles just to test denial.
+
+Wrong-password coverage is split at the HTTP boundary. The `auth-http` Vitest
+project runs `test/runtime/admin-auth-http.test.ts` in a Node test runner, but the
+actual backend runs as a bundled Cloudflare Worker via the installed Wrangler
+`createTestHarness`. It uses the real Hono routes, Better Auth and D1 adapter,
+existing migrations and development fixture in ephemeral D1. It asserts HTTP
+`401`, native error code, no session cookie, `get-session` returning `200 null`,
+and zero session records. A correct-password control prevents a broken fixture
+or an always-401 endpoint from passing. Teardown closes the Worker, checks captured
+runtime error logs and removes only the test's temporary directory. The temporary
+root has no developer secret files; only test credentials are configured. No
+developer database is seeded or reset. `pnpm test:integration` and `pnpm check`
+automatically run both Vitest projects.
+
+This separation addresses a demonstrated test-environment difference: the original
+same-context Workers test passes its HTTP assertions but reports an additional
+unhandled `APIError` with Better Auth 1.7.15; the bundled Worker returns the same
+native error without a runtime error. Earlier direct API calls, including
+`asResponse: true` and awaited `.rejects`, also reproduced the extra rejection,
+while minimal timer/scrypt/AsyncLocalStorage diagnostics did not. The exact internal
+Promise remains unidentified. Cloudflare documents that
+[`exports.default.fetch()` shares the test runner context and Vite module resolution](https://developers.cloudflare.com/workers/testing/vitest-integration/write-your-first-test/#integration-tests),
+whereas a separately bundled Worker uses normal Workers resolution. The regression
+now runs in that separate environment; no global rejection handler, ignored errors,
+skips, dependency upgrade or backend auth change is used. All other Worker/D1
+integration tests retain the existing Workers test runner.
+
+For Chrome smoke testing, use the matching local origin from
+[development setup](../development/setup.md). Open `/admin` while signed out and
+confirm it reaches `/admin/login` without dashboard content. Try blank fields,
+invalid email, a short password and wrong credentials, toggle password visibility,
+then sign in with an existing Admin. Check the displayed identity, F5, direct
+navigation, Back/Forward, opening login while authenticated and logout followed
+by Back. Repeat with Staff and confirm denial, not dashboard content. Use DevTools
+offline/request blocking to check session and login errors/retry, and slow the
+sign-in request to verify repeated clicks/Enter create one POST. Check mobile
+menu/keyboard focus at 375px and desktop layout. Confirm `/events`, registration
+and saved ticket URLs still work. Do not seed/bootstrap/reset a contributor's DB
+to perform this smoke test; unavailable local credentials remain a manual gap.
+
+## Admin login over LAN regression
+
+`test/runtime/admin-auth-lan.test.ts` bundles the real Worker with Vite's DEV flag
+set to true/false in separate development and production fixtures. Both use
+ephemeral D1 and test-only credentials; no developer secrets or persistent local
+database are loaded. The regression first failed because LAN requests returned
+403 instead of a successful sign-in / wrong-password 401.
+
+It verifies localhost and the exact LAN origin can sign in, receive HTTP-compatible
+host-only HttpOnly/SameSite=Lax cookies, restore a session, access Admin events and
+sign out. Unknown hosts, another IP, port, scheme and suffix lookalikes remain
+403 `INVALID_ORIGIN`, including cookie-authenticated CSRF attempts. Staff remains
+403 on Admin APIs. With DEV false, both local HTTP origins remain rejected and
+the configured HTTPS origin receives Secure cookies. The original wrong-password
+runtime test remains unchanged. Test types include `vite/client` because Worker
+auth now reads Vite's typed development flag.
+
+For physical iPhone verification, follow
+[Admin login over local Wi-Fi](../development/setup.md#admin-login-over-local-wi-fi).
+These HTTP tests prove response/session behavior, not Safari's actual cookie jar.
+Check login, F5, protected Analytics, logout and Back on the phone, then repeat
+laptop login. Do not recreate an Admin or reset/seed D1 for this smoke test.
+
+## Attendance Analytics smoke procedure
+
+Use the existing local Admin account and D1 data. This frontend is read-only: do
+not seed/reset the developer database or create scan logs just to populate charts.
+Run `pnpm dev --host localhost --port 5173 --strictPort` and sign in at
+`http://localhost:5173/admin/login` using the already configured local origin.
+
+1. Open **Thống kê tham dự** in the sidebar (`/admin/analytics`), choose an event,
+   then **Xem thống kê**. Also follow the analytics link in Admin event detail.
+   Verify the title, status, location, Vietnam schedule and detail backlink.
+2. In Network, compare the six KPI values with the direct response from
+   `GET /api/admin/events/:id/analytics`. `attendanceRate` and `occupancyRate`
+   already contain percentage values (66.7 means 66.7%, not 0.667%). The current
+   registration counter is active registrations, not every historical row.
+3. For an existing event with data, verify the successful-scan bars by 15-minute
+   bucket and the scan-result bars. Expand both data tables. Scan results count
+   attempts, not unique attendees; an unsuccessful attempt is not proof of fraud.
+   All dates/times are UTC+7, including tooltips and the full dates in tables.
+4. For an existing empty event, verify zero KPI values and empty chart messages
+   with no fake points, NaN or Infinity. If no suitable local event exists,
+   rely on isolated automated fixtures for this case; do not alter shared data.
+5. Use **Làm mới dữ liệu**, F5, direct URLs, and Back/Forward. Selection and selector
+   page survive in the query string. Use pagination if there are more than 50
+   events; the selected event remains selected even on another selector page.
+6. Throttle Network to check loading (stale KPIs are hidden); block the analytics
+   request/use Offline to check error and **Thử lại**. Sign out, then visit the
+   report URL in an incognito tab: login redirect and no report. Staff is denied.
+   Expired API cookies follow the existing 401 login flow; 403 shows denial.
+7. At 375px, tablet and desktop widths, check the mobile sidebar, selector,
+   stacked KPI/chart cards, table scrolling, long titles/labels and no page
+   overflow. Tab through controls and expand tables with the keyboard. Inspect
+   Console for chart sizing/errors. Confirm Admin events, logout, `/events`,
+   registration and saved QR tickets still work.
+
+`test/unit/admin-analytics.test.ts` checks the client contract, invalid/missing
+required fields, safe formatting, routes, unknown codes, network and HTTP errors.
+`test/integration/admin-analytics-client.test.ts` uses real Hono, Better Auth
+cookies and ephemeral test D1 to verify zero metrics, aggregate counts, 66.7%
+attendance, 15-minute buckets, all scan outcomes, 404, Staff 403 and expired 401.
+Fixtures never enter the production bundle or the developer's persistent D1.
+
+The backend returns only buckets with data, with no period filter, real-time
+stream, generated timestamp, demographic breakdown or historical registration
+series. The frontend provides manual refresh and does not invent those metrics.
+Summary and scan series are separate backend queries; concurrent activity may
+produce temporarily different totals. See the owning
+[analytics contract](../architecture/backend-design.md#admin-get-apiadmineventsidanalytics).
+
+## Admin Staff Management smoke procedure
+
+Run `pnpm dev --host localhost --port 5173 --strictPort` with the existing migrated
+local D1 and Admin account. Do not reset/seed, bootstrap another Admin or change
+secrets. These manual steps intentionally create one local Staff account; the
+automated tests create accounts only in the ephemeral test database.
+
+1. Sign in at `http://localhost:5173/admin/login`, then open **Quản lý nhân viên**
+   (`/admin/staff`). Compare names, emails, Staff roles and UTC+7 dates against
+   GET `/api/admin/staff` in Network. The API has no pagination. Check the empty
+   state with isolated automated fixtures rather than deleting local accounts.
+2. Submit blank fields, an invalid email, a one-character name and a password
+   shorter than 8 characters. Check field messages, focus and no POST request.
+3. Create one dedicated local Staff account using a unique `@example.test` email
+   and a password you keep privately. Expect HTTP 201, success notice, cleared
+   password and a refreshed list containing the account. No email is sent by
+   this Staff endpoint. Do not paste credentials or request bodies into reports,
+   logs, screenshots or Git. Reuse its email to verify 409 duplicate handling.
+4. In a separate incognito window, open `http://localhost:5173/staff/check-in` and
+   sign in with that Staff account. Verify Staff identity and scanner entry UI;
+   no ticket scan is needed for this test. Then visit `/admin/staff`: Admin access
+   must be denied. The original Admin window should remain signed in. This UI
+   does not implement account deletion; retain the test account deliberately.
+5. Throttle requests to check loading, pending/duplicate-submit locking, then
+   Offline/block requests for error and Retry. If a POST response is lost, refresh
+   the list before retrying because the server might already have created it.
+   Initial/list failure disables creation until the list loads successfully.
+6. With unsaved fields or a pending POST, wait 60 seconds or switch tabs and return
+   under 450ms latency. Same-Admin refresh must preserve the form and the pending
+   save; no new POST while access is unconfirmed. Logout/identity loss must discard
+   the form. Confirm 401 redirects and 403 denial via controlled tests; no local
+   role/database edits are necessary.
+7. Check 375px, tablet and desktop: stacked form, mobile Staff rows/desktop table,
+   long names/emails, no horizontal page overflow, keyboard labels/focus and live
+   success/errors. Open the URL directly, F5, Back/Forward and check the active
+   sidebar entry. Native document navigation intentionally discards unsaved Staff
+   input; there is no credential draft persistence.
+8. Smoke existing Admin login/logout, Event Management, Analytics and public
+   browsing/registration/tickets. Staff Scanner source/behavior is unchanged.
+
+`test/react/admin-staff.test.tsx` mounts the real Admin area, auth client and Staff
+form/list with only HTTP responses controlled. It covers field validation/focus,
+loading/empty/retry, success/list refresh, duplicate submission, 400/409/network,
+401/403, password clearing/no storage or logging, same-Admin revalidation and
+pending ownership, identity changes and revoked sessions. Unit tests validate
+Staff DTO parsing, safe errors, schema normalization, routes and network/abort
+handling. `test/integration/admin-staff-client.test.ts` uses actual Worker routes,
+Better Auth cookies and ephemeral D1 for list/create/duplicate, newly created
+Staff login, continued Admin access and rejected Staff/expired-session mutations.
+The full project gate retains Event, Analytics and session revalidation tests.
+Mounted DOM tests do not prove physical browser layout, F5 or BFCache behavior;
+use the Chrome steps above for those checks.
+
+## Admin Event Management smoke procedure
+
+Use the existing local Admin and already migrated D1. Do not seed/reset data or
+change secrets. Keep all mutations confined to a dedicated event created for
+this smoke test; never close another contributor's event.
+
+1. Open `/admin/events` after login. Check all-status and status-filtered lists,
+   pagination, empty/out-of-range pages, detail links and edit links. Open direct
+   detail/edit/registrations URLs, F5, then Back/Forward. Check 375px, tablet and
+   desktop widths, sidebar, table scrolling, keyboard focus and field labels.
+2. Create a draft with a unique slug. Verify required fields, malformed slug,
+   non-integer/zero capacity and an end time before start. Set a known Vietnam
+   date/time and verify it in the detail and edit views, including on a device
+   using another timezone. Double-click/press Enter while throttled: one POST.
+3. Edit the title/location, save, and reload. In DevTools, verify PATCH contains
+   only changed supported fields. Create should be `201`, update `200`, with no
+   client-supplied creator, ID, registration counter or image field. Saving an
+   unchanged form should issue no PATCH. Reload must never automatically resubmit.
+4. Test duplicate slug on your test event. Expect conflict with input retained.
+   Existing terminal events may update ordinary details but cannot reopen.
+   Capacity below active registrations is rejected. Use isolated integration
+   tests for concurrent/terminal mutations instead of altering shared local data.
+5. Open registrations for an existing event. Verify name/email/optional phone,
+   ticket code, status, creation and check-in time, empty state and pagination.
+   No claim token, QR credential, cancellation or export action is offered.
+6. Use DevTools offline/request blocking for errors and retry on GET requests;
+   verify inputs survive a failed save. A lost mutation response can have an
+   unknown outcome: inspect the list/detail before resubmitting. A missing event
+   shows 404 even though its registrations endpoint alone returns an empty list.
+7. In an anonymous tab, visit `/admin/events/new` and verify login redirect.
+   Repeat with Staff for denial; expire the local browser session for API 401.
+   API 403 shows denial, with logout available. Confirm `/admin`, login, logout,
+   public events, attendee registration and saved QR tickets still work.
+
+`test/unit/admin-events.test.ts` covers route parsing, UTC+7 conversion, precision,
+shared-schema validation, supported/changed payloads, submission locks, safe API
+errors, request loading/retry/empty states and ignoring cancelled requests.
+`test/integration/admin-events-client.test.ts` uses real Hono/Better Auth cookies
+and isolated test D1 for list/filter/pagination, create/detail/PATCH, registrations,
+validation/conflicts, Staff denial and expired sessions. Fixture cleanup touches
+only test-owned rows in the ephemeral binding. These are not rendered browser or
+automated F5/responsive tests; Chrome smoke results must be recorded separately.
+
+## Backend explorer smoke procedure
 
 For a local Swagger smoke check, open `/api/docs` and confirm nine expanded groups
 with operation details collapsed,
