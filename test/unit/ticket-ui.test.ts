@@ -17,7 +17,7 @@ const ticket: TicketClaimData = {
   status: "confirmed",
   checkedInAt: null,
   createdAt: 1800000000000,
-  qrToken: "tkn_test_fixture_only",
+  qrToken: "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
   event: {
     id: "event_fixture",
     title: "Test event",
@@ -91,7 +91,7 @@ it.each(["confirmed", "checked_in", "cancelled"] as const)(
     );
     expect(result.status).toBe(status);
     expect(spy).toHaveBeenCalledWith(
-      "/api/tickets/EVT-FIXTURE?token=tkn_test_fixture_only",
+      "/api/tickets/EVT-FIXTURE?token=tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
       expect.objectContaining({
         cache: "no-store",
         referrerPolicy: "no-referrer",
@@ -156,11 +156,13 @@ it.each([
 );
 
 it("encodes only the opaque raw token into a sharp raster that decodes correctly", () => {
-  const image = createTicketQrPixels("tkn_test_fixture_only");
+  const image = createTicketQrPixels(
+    "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
+  );
   expect(image.width).toBeGreaterThanOrEqual(768);
   expect(image.height).toBe(image.width);
   expect(Array.from(image.data.slice(0, 4))).toEqual([255, 255, 255, 255]);
-  expect(decodeQR(image)).toBe("tkn_test_fixture_only");
+  expect(decodeQR(image)).toBe("tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca");
 });
 
 it("does not substitute a short ticket code for the check-in token", () => {

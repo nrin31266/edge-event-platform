@@ -48,6 +48,12 @@ This does not remove the secret URL from browser history or change server cache
 headers; no client analytics, token logging, browser storage, or external QR
 service is introduced.
 
+`/staff/check-in` opens the Staff/Admin login and scanner. The scanner supports
+camera and manual token entry, shares the issued-token validation with the API,
+and accepts one decoded payload per camera opening. The server enforces
+authorization and atomic check-in with its success audit log. See the
+[QR check-in demo](../development/qr-checkin-demo.md) for mobile and staging checks.
+
 `features/tickets/ticket-qr.ts` encodes exactly `qrToken` (the check-in `rawToken`)
 using `qr`, without PII, event ID, ticket code, or URL. A medium ECC matrix with a
 four-module quiet zone is rasterized at integer module sizes, at least 768px
@@ -151,10 +157,13 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-A mobile scanner, admin screens, and the analytics dashboard
-remain frontend work. Their integration must use the documented
-API contracts and shared types. Team approval of schema and shared contracts is a
-human review step; implementation and passing local tests do not imply approval.
+The frontend serves event browsing, attendee registration, QR ticket claims,
+the Staff/Admin scanner, Admin login and Admin event management using the
+documented API contracts and shared types.
+See the [QR check-in demo](../development/qr-checkin-demo.md).
+The analytics dashboard remains frontend work. Team approval of schema and shared
+contracts is a human review step; implementation and passing local tests do not
+imply approval.
 
 ## Decisions and evidence
 

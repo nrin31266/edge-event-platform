@@ -308,7 +308,7 @@ export const openApiSpec = {
         ),
         requestBody: request("CheckinInput", {
           eventId: "evt_cloud_2026",
-          rawToken: "tkn_opaque",
+          rawToken: "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca",
         }),
         responses: {
           "200": response("CheckinResult", "Check-in và audit thành công"),
@@ -322,7 +322,7 @@ export const openApiSpec = {
             ],
             401: ["UNAUTHENTICATED"],
             403: ["FORBIDDEN"],
-            404: ["TICKET_INVALID"],
+            404: ["TICKET_INVALID", "NOT_FOUND"],
             409: ["TICKET_ALREADY_USED"],
           }),
         },

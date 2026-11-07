@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.node.json",
   "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "moduleResolution": "bundler",
     "types": ["@cloudflare/vitest-plugin/types"]
   },

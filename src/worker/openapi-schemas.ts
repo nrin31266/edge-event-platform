@@ -199,7 +199,7 @@ export const schemas = {
     claimUrl: {
       type: "string",
       format: "uri",
-      description: "Link xem vé; giao diện vé chưa triển khai.",
+      description: "Link bí mật để mở trang vé và hiển thị QR.",
     },
     attendeeName: text,
     attendeeEmail: email,

@@ -20,7 +20,26 @@ const TicketPage = lazy(() =>
   })),
 );
 
+const StaffPage = lazy(() => import("@/features/checkin/staff-page"));
+
 export default function App() {
+  if (/^\/staff\/check-in\/?$/.test(window.location.pathname)) {
+    return (
+      <Suspense
+        fallback={
+          <p role="status" className="p-6">
+            Đang tải trang soát vé…
+          </p>
+        }
+      >
+        <StaffPage />
+      </Suspense>
+    );
+  }
+  return <PublicApp />;
+}
+
+function PublicApp() {
   const url = new URL(window.location.href);
   const adminRoute = parseAdminRoute(url);
   const ticketRoute = parseTicketRoute(url);
@@ -63,13 +82,22 @@ export default function App() {
               <span className="text-xs text-muted-foreground">Platform</span>
             </span>
           </a>
-          <nav aria-label="Điều hướng chính">
+          <nav
+            aria-label="Điều hướng chính"
+            className="flex flex-wrap items-center gap-3"
+          >
             <a
               href="/events"
               aria-current={route.kind === "list" ? "page" : undefined}
               className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
             >
               Sự kiện
+            </a>
+            <a
+              href="/staff/check-in"
+              className="rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            >
+              Staff check-in
             </a>
           </nav>
         </div>

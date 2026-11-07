@@ -269,6 +269,9 @@ The public frontend supports event browsing and attendee registration. Use the
 event detail action to open `/events/:slug/register`; it requires no attendee
 account. After registration, open the QR ticket or save the private link for
 `/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
+Staff/Admin can sign in and scan tickets at `/staff/check-in`; see
+[the QR check-in demo](qr-checkin-demo.md).
+
 Open `/admin/login` for the internal login form. `/admin` requires an Admin
 session; Staff sees an access-denied screen and may sign out to switch accounts.
 The shell provides event management, public-event navigation and logout;
