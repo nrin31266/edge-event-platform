@@ -21,10 +21,12 @@ assert(
 );
 
 const events = await requestJson("/api/events");
-const event = events.body?.events?.find((event) => event.remainingSpots > 1);
+const event = events.body?.events?.find(
+  (event) => event.remainingSpots > 1 && event.endTime > Date.now(),
+);
 assert(
   event,
-  "No published event with at least two free places was found. Prepare local seed data first.",
+  "No unexpired published event with at least two free places was found. Prepare local seed data first.",
 );
 
 const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);

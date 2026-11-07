@@ -10,6 +10,9 @@ erDiagram
     USERS ||--o{ REGISTRATIONS   : "checks in (Staff)"
     USERS ||--o{ CHECKIN_LOGS    : "operates (Staff)"
 
+    EVENTS ||--o{ EVENT_STAFF : "assigns"
+    USERS ||--o{ EVENT_STAFF : "works at"
+
     EVENTS ||--o{ REGISTRATIONS  : "has"
     EVENTS ||--o{ CHECKIN_LOGS   : "records"
 
@@ -61,6 +64,7 @@ erDiagram
         text title
         text slug UK
         text description
+        text image_url "Optional HTTPS cover"
         text location
         integer start_time
         integer end_time
@@ -70,6 +74,13 @@ erDiagram
         text created_by FK
         integer created_at
         integer updated_at
+    }
+
+    EVENT_STAFF {
+        text event_id FK
+        text staff_id FK
+        text assigned_by FK
+        integer assigned_at "Unix ms"
     }
 
     REGISTRATIONS {
@@ -105,7 +116,7 @@ erDiagram
 > **Quy ước kiểu dữ liệu:**  
 > Hệ cơ sở dữ liệu Cloudflare D1 chạy trên nhân SQLite.
 >
-> - Toàn bộ thời gian dùng kiểu `INTEGER` (Unix epoch milliseconds).
+> - Thời gian nghiệp vụ dùng `INTEGER` Unix milliseconds. Các bảng Better Auth dùng Drizzle timestamp (giây trong SQLite, Date ở adapter); không áp dụng quy ước ms vào auth seed.
 > - Toàn bộ định danh khóa chính dùng kiểu `TEXT` (NanoID hoặc UUIDv4).
 > - Toàn bộ email được chuẩn hóa `trim().toLowerCase()` trước khi ghi và truy vấn.
 
@@ -228,6 +239,17 @@ Bảng `users` chỉ phục vụ **Admin** và **Staff**. Mật khẩu băm đư
 
 ---
 
+### Phân công nhiều–nhiều và ảnh bìa
+
+Migration `0003_massive_norrin_radd.sql` thêm `events.image_url` nullable và bảng
+`event_staff`: event_id/staff_id NOT NULL, UNIQUE pair `idx_event_staff_pair`,
+reverse index `idx_event_staff_staff_event` cho picker theo Staff. assigned_by nullable
+lấy từ Admin session; assigned_at milliseconds. FK event/staff dùng CASCADE,
+assigned_by dùng SET NULL. Xóa phân công không tác động checkin_logs/registrations;
+quy tắc RESTRICT audit cũ vẫn giữ. Role Staff được kiểm ở server khi phân công và
+khi xác thực phiên. Dữ liệu cũ, slug, counters và audit được giữ nguyên; không tự
+backfill quyền Staff. Tất cả môi trường phải áp migration trước khi chạy consumer mới.
+
 ## 3. Dữ liệu mẫu thực tế
 
 ### 3.1 Bảng `users` (Tài khoản Admin & Staff)
@@ -294,7 +316,7 @@ Bảng `users` chỉ phục vụ **Admin** và **Staff**. Mật khẩu băm đư
 - **Đăng ký:** [Registration router](../../src/worker/routes/registrations.ts)
   gửi hai prepared statement trong cùng `D1Database.batch()`:
   1. `INSERT ... SELECT ... WHERE EXISTS` chỉ tạo registration khi event đang
-     `published` và `current_registrations < max_capacity`.
+     `published`, `end_time > now` và `current_registrations < max_capacity`.
   2. UPDATE chỉ tăng counter khi registration mới tồn tại và event còn chỗ.
      Cả hai statement phải đổi đúng một dòng để request thành công.
      Nếu unique constraint hoặc statement nào thất bại, D1 rollback toàn bộ batch;
@@ -328,39 +350,20 @@ WHERE status != 'cancelled';
 
 ---
 
-### 4.3 Bảo vệ Thao tác Check-in & Kiểm soát Log chính xác
+### 4.3 Bảo vệ Check-in và Audit
 
-1. **Chặn quét vé của sự kiện đã bị Hủy:**
-   Mệnh đề `WHERE` kiểm tra trực tiếp trạng thái của sự kiện:
-
-   ```sql
-   UPDATE registrations
-   SET
-     status = 'checked_in',
-     checked_in_at = ?,
-     checked_in_by = ?,
-     updated_at = ?
-   WHERE qr_token_hash = ?
-     AND status = 'confirmed'
-     AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published');
-   ```
-2. **Không gom mù quáng UPDATE vé và INSERT log success vào batch:**
-   - Trong SQLite / Cloudflare D1, nếu câu lệnh `UPDATE` tác động 0 dòng (`meta.changes === 0`), D1 **không** coi đó là lỗi SQL syntax/runtime. Do đó, nếu nạp sẵn câu `INSERT INTO checkin_logs (scan_result='success')` vào cùng batch, D1 vẫn thực thi câu insert đó $\rightarrow$ dẫn đến tình trạng vé quét lần 2 (đã dùng) nhưng vẫn sinh thêm 1 log `success`!
-   - **Quy trình 2 bước kiểm soát chặt chẽ:**
-     - **Bước 1:** Thực thi câu lệnh Atomic Conditional Update vé ở trên.
-     - **Bước 2:** Đọc kết quả `result.meta.changes`:
-       - **Nếu `meta.changes === 1`:**
-         Vé hợp lệ và vừa chuyển trạng thái thành công! Ghi log kiểm toán:
-         `INSERT INTO checkin_logs (..., scan_result = 'success')` $\rightarrow$ Trả về `200 OK`.
-       - **Nếu `meta.changes === 0`:**
-         Cập nhật thất bại. Worker tra cứu lý do cụ thể bằng 1 câu SELECT:
-         - Không tìm thấy hash: Ghi log `invalid_token` $\rightarrow$ Trả về `404`.
-         - Trạng thái đã là `checked_in`: Ghi log `already_used` $\rightarrow$ Trả về `409`.
-         - Sự kiện không `published`: Ghi log `event_mismatch` $\rightarrow$ Trả về `400`.
+Atomic UPDATE kiểm tra token hash, confirmed, checked_in_at NULL, published event
+và assignment hiện tại (Admin bypass). INSERT success dùng `changes() = 1` trong
+cùng D1 batch; lỗi INSERT rollback cả ticket update. Không chèn DML giữa hai câu.
+Nếu không đổi dòng, kiểm lại assignment trước khi tra lý do vé và ghi log thất bại.
+Hợp đồng chi tiết thuộc
+[backend design](backend-design.md#46-endpoint-soát-vé-và-audit-nguyên-tử).
 
 ---
 
-### 4.4 Vòng đời QR, Khả năng Xem lại và Cấp lại vé an toàn
+### 4.4 Vòng đời QR, Khả năng Xem lại và Cấp lại vé an toàn (định hướng)
+
+Cấp lại vé là thiết kế tương lai, chưa có endpoint reissue trong ứng dụng.
 
 ```mermaid
 sequenceDiagram
@@ -416,113 +419,9 @@ sequenceDiagram
 
 ---
 
-## 6. Toàn bộ SQL DDL hoàn chỉnh (Cloudflare D1 / SQLite)
+## 6. Nguồn DDL thực thi
 
-```sql
-PRAGMA foreign_keys = ON;
-
--- 1. USERS (Admin / Staff)
-CREATE TABLE IF NOT EXISTS users (
-  id              TEXT PRIMARY KEY,
-  name            TEXT NOT NULL,
-  email           TEXT NOT NULL UNIQUE,
-  email_verified  INTEGER NOT NULL DEFAULT 0,
-  image           TEXT,
-  role            TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('admin', 'staff')),
-  created_at      INTEGER NOT NULL,
-  updated_at      INTEGER NOT NULL
-);
-
--- 2. SESSIONS (Better Auth Session Management)
-CREATE TABLE IF NOT EXISTS sessions (
-  id          TEXT PRIMARY KEY,
-  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token       TEXT NOT NULL UNIQUE,
-  expires_at  INTEGER NOT NULL,
-  ip_address  TEXT,
-  user_agent  TEXT,
-  created_at  INTEGER NOT NULL,
-  updated_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
-CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
-
--- 3. ACCOUNTS (Better Auth Password & OAuth Credentials)
-CREATE TABLE IF NOT EXISTS accounts (
-  id                      TEXT PRIMARY KEY,
-  user_id                 TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  account_id              TEXT NOT NULL,
-  provider_id             TEXT NOT NULL,
-  password                TEXT,
-  created_at              INTEGER NOT NULL,
-  updated_at              INTEGER NOT NULL
-);
-
--- 4. VERIFICATIONS (Tokens xác thực & OTP Tra cứu vé)
-CREATE TABLE IF NOT EXISTS verifications (
-  id          TEXT PRIMARY KEY,
-  identifier  TEXT NOT NULL,
-  value       TEXT NOT NULL,
-  expires_at  INTEGER NOT NULL,
-  created_at  INTEGER NOT NULL,
-  updated_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_verifications_identifier ON verifications(identifier);
-
--- 5. EVENTS (Quản trị sự kiện & Sức chứa)
-CREATE TABLE IF NOT EXISTS events (
-  id                    TEXT PRIMARY KEY,
-  title                 TEXT NOT NULL,
-  slug                  TEXT NOT NULL UNIQUE,
-  description           TEXT,
-  location              TEXT NOT NULL,
-  start_time            INTEGER NOT NULL,
-  end_time              INTEGER NOT NULL CHECK (end_time > start_time),
-  max_capacity          INTEGER NOT NULL CHECK (max_capacity >= 1),
-  current_registrations INTEGER NOT NULL DEFAULT 0 CHECK (current_registrations >= 0),
-  status                TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'cancelled', 'completed')),
-  created_by            TEXT REFERENCES users(id) ON DELETE SET NULL,
-  created_at            INTEGER NOT NULL,
-  updated_at            INTEGER NOT NULL,
-  CONSTRAINT check_capacity_limit CHECK (current_registrations <= max_capacity)
-);
-CREATE INDEX IF NOT EXISTS idx_events_status_start_time ON events(status, start_time);
-
--- 6. REGISTRATIONS (Thông tin vé & Trạng thái Check-in)
-CREATE TABLE IF NOT EXISTS registrations (
-  id              TEXT PRIMARY KEY,
-  event_id        TEXT NOT NULL REFERENCES events(id) ON DELETE RESTRICT,
-  attendee_name   TEXT NOT NULL,
-  attendee_email  TEXT NOT NULL,
-  attendee_phone  TEXT,
-  ticket_code     TEXT NOT NULL UNIQUE,
-  qr_token_hash   TEXT NOT NULL UNIQUE,
-  status          TEXT NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'checked_in', 'cancelled')),
-  checked_in_at   INTEGER,
-  checked_in_by   TEXT REFERENCES users(id) ON DELETE SET NULL,
-  created_at      INTEGER NOT NULL,
-  updated_at      INTEGER NOT NULL,
-  CONSTRAINT check_checkin_consistency CHECK (
-    (status = 'checked_in' AND checked_in_at IS NOT NULL) OR
-    (status != 'checked_in' AND checked_in_at IS NULL)
-  )
-);
--- Partial Index: Cho phép người dùng đăng ký lại sau khi hủy vé
-CREATE UNIQUE INDEX IF NOT EXISTS idx_registrations_active_email
-  ON registrations(event_id, attendee_email)
-  WHERE status != 'cancelled';
-CREATE UNIQUE INDEX IF NOT EXISTS idx_registrations_qr_token_hash ON registrations(qr_token_hash);
-CREATE INDEX IF NOT EXISTS idx_registrations_lookup_email ON registrations(attendee_email);
-
--- 7. CHECKIN_LOGS (Nhật ký phục vụ Đối soát & Analytics Recharts)
-CREATE TABLE IF NOT EXISTS checkin_logs (
-  id              TEXT PRIMARY KEY,
-  event_id        TEXT NOT NULL REFERENCES events(id) ON DELETE RESTRICT,
-  registration_id TEXT REFERENCES registrations(id) ON DELETE SET NULL,
-  scanned_hash    TEXT NOT NULL,
-  staff_id        TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  scan_result     TEXT NOT NULL CHECK (scan_result IN ('success', 'already_used', 'invalid_token', 'event_mismatch')),
-  scanned_at      INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_checkin_logs_event_time ON checkin_logs(event_id, scanned_at);
-```
+[Drizzle schema](../../src/worker/db/schema.ts) và [migrations](../../drizzle/)
+sở hữu DDL đầy đủ. Dùng migration additive, không chép lại DDL giản lược từ tài
+liệu để tạo DB; cách đó bỏ sót auth columns/indexes và các migration tiếp theo.
+Xem [setup](../development/setup.md) để áp migration local; không reset DB có dữ liệu.

@@ -1,6 +1,9 @@
+import { RefreshButton } from "@/components/refresh-button";
+import { Link, Form } from "react-router";
 import { useCallback } from "react";
 import { RiAddLine, RiEditLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   NativeSelect,
@@ -15,7 +18,11 @@ import {
   TableCell,
   TableCaption,
 } from "@/components/ui/table";
-import { formatEventDate, formatEventTime } from "../../events/format";
+import {
+  formatEventDate,
+  formatEventTime,
+  formatEventSchedule,
+} from "../../events/format";
 import { adminEventsApi, statusLabels, type EventStatus } from "./api";
 import { adminEventHref } from "./navigation";
 import { useAdminRequest } from "./use-admin-request";
@@ -35,30 +42,38 @@ export function AdminEventList({
   page: number;
   status: EventStatus | "all";
 }) {
+  const query = new URLSearchParams(window.location.search).get("q") ?? "";
   const load = useCallback(
-    (signal: AbortSignal) => adminEventsApi.list(page, status, signal),
-    [page, status],
+    (signal: AbortSignal) =>
+      adminEventsApi.list(page, status, signal, 10, query),
+    [page, status, query],
   );
-  const { state, retry } = useAdminRequest(load);
+  const { state, retry, isRefreshing } = useAdminRequest(load);
   const create = (
-    <Button nativeButton={false} render={<a href="/admin/events/new" />}>
+    <Button nativeButton={false} render={<Link to="/admin/events/new" />}>
       <RiAddLine aria-hidden="true" data-icon="inline-start" />
       Tạo sự kiện
     </Button>
   );
   return (
     <>
-      <AdminHeading
-        title="Quản lý sự kiện"
-        description="Từ bản nháp đến ngày diễn ra. Xem thông tin, cập nhật lịch và theo dõi danh sách đăng ký."
-      >
-        {create}
-      </AdminHeading>
-      <form
+      <AdminHeading title="Quản lý sự kiện">{create}</AdminHeading>
+      <Form
+        key={`${query}:${status}`}
         action="/admin/events"
         method="get"
         className="flex flex-wrap items-end gap-3"
       >
+        <Field className="max-w-md">
+          <FieldLabel htmlFor="admin-event-search">Tìm sự kiện</FieldLabel>
+          <Input
+            id="admin-event-search"
+            name="q"
+            defaultValue={query}
+            maxLength={100}
+            placeholder="Tên sự kiện hoặc địa điểm"
+          />
+        </Field>
         <Field className="w-auto">
           <FieldLabel htmlFor="event-status-filter">Trạng thái</FieldLabel>
           <NativeSelect
@@ -79,12 +94,22 @@ export function AdminEventList({
         <Button type="submit" variant="outline">
           Áp dụng
         </Button>
+        <RefreshButton onClick={retry} busy={isRefreshing} />
+        {status !== "all" || query ? (
+          <Button
+            variant="ghost"
+            nativeButton={false}
+            render={<Link to="/admin/events" />}
+          >
+            Xóa bộ lọc
+          </Button>
+        ) : null}
         {state.status === "success" ? (
           <p role="status" className="py-2 text-sm text-muted-foreground">
             {state.data.pagination.total.toLocaleString("vi-VN")} sự kiện
           </p>
         ) : null}
-      </form>
+      </Form>
       {state.status === "loading" ? (
         <AdminLoading />
       ) : state.status === "error" ? (
@@ -103,86 +128,133 @@ export function AdminEventList({
               {create}
             </AdminEmpty>
           ) : (
-            <div className="min-w-0 rounded-2xl border">
-              <Table>
-                <TableCaption className="sr-only">
-                  Sự kiện trong hệ thống, bao gồm bản nháp và sự kiện đã đóng.
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sự kiện</TableHead>
-                    <TableHead>Trạng thái</TableHead>
-                    <TableHead>Lịch diễn ra</TableHead>
-                    <TableHead>Đăng ký / sức chứa</TableHead>
-                    <TableHead>Thao tác</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {state.data.events.map((event) => (
-                    <TableRow key={event.id}>
-                      <TableCell>
-                        <a
-                          href={adminEventHref(event.id)}
-                          className="block max-w-72 whitespace-normal break-words font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                        >
-                          {event.title}
-                        </a>
-                        <p className="mt-1 max-w-72 whitespace-normal break-words text-xs text-muted-foreground">
-                          {event.location}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <EventBadge status={event.status} />
-                      </TableCell>
-                      <TableCell>
-                        <p>{formatEventDate(event.startTime)}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatEventTime(event.startTime)} –{" "}
-                          {formatEventTime(event.endTime)} (VN)
-                        </p>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        <p>
-                          {event.currentRegistrations} / {event.maxCapacity}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {event.currentRegistrations >= event.maxCapacity
-                            ? "Đã hết chỗ"
-                            : `Còn ${event.maxCapacity - event.currentRegistrations} chỗ`}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            nativeButton={false}
-                            render={<a href={adminEventHref(event.id)} />}
-                          >
-                            Chi tiết
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Chỉnh sửa ${event.title}`}
-                            nativeButton={false}
-                            render={
-                              <a href={adminEventHref(event.id, "edit")} />
-                            }
-                          >
-                            <RiEditLine aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </TableCell>
+            <>
+              <ul
+                className="grid gap-3 md:hidden"
+                aria-label="Sự kiện trong hệ thống"
+              >
+                {state.data.events.map((event) => (
+                  <li
+                    key={event.id}
+                    className="grid gap-4 rounded-xl border p-5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <Link
+                        to={adminEventHref(event.id)}
+                        className="min-w-0 break-words font-semibold hover:text-primary hover:underline"
+                      >
+                        {event.title}
+                      </Link>
+                      <EventBadge status={event.status} />
+                    </div>
+                    <div className="grid gap-1 text-sm text-muted-foreground">
+                      <p>
+                        {formatEventSchedule(event.startTime, event.endTime)}
+                      </p>
+                      <p className="break-words">{event.location}</p>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 border-t pt-3">
+                      <p className="text-sm tabular-nums">
+                        {event.currentRegistrations} / {event.maxCapacity} đăng
+                        ký
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        nativeButton={false}
+                        render={<Link to={adminEventHref(event.id)} />}
+                      >
+                        Chi tiết
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden min-w-0 rounded-xl border md:block">
+                <Table>
+                  <TableCaption className="sr-only">
+                    Sự kiện trong hệ thống, bao gồm bản nháp và sự kiện đã đóng.
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Sự kiện</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                      <TableHead>Lịch diễn ra</TableHead>
+                      <TableHead>Đăng ký / sức chứa</TableHead>
+                      <TableHead>Thao tác</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {state.data.events.map((event) => (
+                      <TableRow key={event.id}>
+                        <TableCell>
+                          <Link
+                            to={adminEventHref(event.id)}
+                            className="block max-w-72 whitespace-normal break-words font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                          >
+                            {event.title}
+                          </Link>
+                          <p className="mt-1 max-w-72 whitespace-normal break-words text-xs text-muted-foreground">
+                            {event.location}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <EventBadge status={event.status} />
+                        </TableCell>
+                        <TableCell>
+                          <p>{formatEventDate(event.startTime)}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {formatEventTime(event.startTime)} –{" "}
+                            {formatEventTime(event.endTime)} (VN)
+                            {formatEventDate(event.endTime) !==
+                            formatEventDate(event.startTime)
+                              ? ` · kết thúc ${formatEventDate(event.endTime)}`
+                              : ""}
+                          </p>
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          <p>
+                            {event.currentRegistrations} / {event.maxCapacity}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {event.currentRegistrations >= event.maxCapacity
+                              ? "Đã hết chỗ"
+                              : `Còn ${event.maxCapacity - event.currentRegistrations} chỗ`}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              nativeButton={false}
+                              render={<Link to={adminEventHref(event.id)} />}
+                            >
+                              Chi tiết
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Chỉnh sửa ${event.title}`}
+                              nativeButton={false}
+                              render={
+                                <Link to={adminEventHref(event.id, "edit")} />
+                              }
+                            >
+                              <RiEditLine aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
           <AdminPagination
             pagination={state.data.pagination}
-            href={`/admin/events?status=${status}`}
+            href={`/admin/events?status=${status}&q=${encodeURIComponent(query)}`}
           />
         </>
       )}

@@ -1,11 +1,6 @@
 import { StrictMode } from "react";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { render } from "./render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createAdminAuthClient,
@@ -177,7 +172,6 @@ function draft() {
 function fillCreate() {
   draft();
   for (const [label, value] of [
-    ["Slug", "draft-title"],
     ["Địa điểm", "Hall B"],
     ["Bắt đầu", "2026-11-10T08:00"],
     ["Kết thúc", "2026-11-10T10:00"],
@@ -237,7 +231,7 @@ it.each([false, true])(
     const original = form();
     const pending = deferred();
     await refresh(pending.promise);
-    expect(screen.getByText("Đang kiểm tra phiên đăng nhập…")).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Đang tải" })).toBeTruthy();
     expect(original.isConnected).toBe(true);
     expect(original.closest("[hidden][inert]")).toBeTruthy();
     fireEvent.submit(original); // Also block programmatic submits, beyond inert UI.
@@ -301,7 +295,9 @@ it.each([null, session("admin-a", "admin", now - 1)])(
     await refresh(Promise.resolve(Response.json(result)));
     expect(original.isConnected).toBe(false);
     expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
-    expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+    expect(window.location.replace).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/login(?:\?|$)/),
+    );
     expect(mutations).toHaveLength(0);
   },
 );
@@ -315,7 +311,9 @@ it("rejects cached access at the local expiry deadline even when refresh is pend
   sessionReply = () => pending.promise;
   await act(async () => vi.advanceTimersByTimeAsync(1_001));
   expect(original.isConnected).toBe(false);
-  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+  expect(window.location.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/login(?:\?|$)/),
+  );
   expect(mutations).toHaveLength(0);
   await complete(pending, Response.json(null));
 });
@@ -451,12 +449,15 @@ it("clears drafts on real logout and does not resurrect them on a later login of
   await mount();
   draft();
   const original = form();
-  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Tài khoản/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Đăng xuất" }));
   // Better Auth publishes sign-out's session signal after 10ms.
   await act(async () => vi.advanceTimersByTimeAsync(10));
   expect(original.isConnected).toBe(false);
   expect(leavingIsBlocked()).toBe(false);
-  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+  expect(window.location.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/login(?:\?|$)/),
+  );
   await refresh(Promise.resolve(Response.json(session())));
   expect((screen.getByLabelText(/Tên sự kiện/) as HTMLInputElement).value).toBe(
     "",
@@ -505,7 +506,9 @@ it("drops the form if a BFCache restore finds a revoked session", async () => {
   });
   await complete(pending, Response.json(null));
   expect(original.isConnected).toBe(false);
-  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+  expect(window.location.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/login(?:\?|$)/),
+  );
   expect(leavingIsBlocked()).toBe(false);
 });
 
@@ -528,12 +531,14 @@ it.each([false, true])(
     fireEvent.change(screen.getByLabelText(/Bắt đầu/), {
       target: { value: "2026-11-10T08:00" },
     });
-    // Invalid slug preserves a real validation state without sending a save.
-    fireEvent.change(screen.getByLabelText(/Slug/), { target: { value: "!" } });
+    // Invalid cover URL preserves a real validation state without sending a save.
+    fireEvent.change(screen.getByLabelText(/Ảnh bìa/), {
+      target: { value: "!" },
+    });
     fireEvent.submit(form());
     await act(async () => vi.advanceTimersByTimeAsync(0));
     const original = form();
-    expect(screen.getByLabelText(/Slug/).getAttribute("aria-invalid")).toBe(
+    expect(screen.getByLabelText(/Ảnh bìa/).getAttribute("aria-invalid")).toBe(
       "true",
     );
     await refresh(Promise.resolve(unavailable()));
@@ -554,7 +559,7 @@ it.each([false, true])(
     expect((screen.getByLabelText(/Bắt đầu/) as HTMLInputElement).value).toBe(
       "2026-11-10T08:00",
     );
-    expect(screen.getByLabelText(/Slug/).getAttribute("aria-invalid")).toBe(
+    expect(screen.getByLabelText(/Ảnh bìa/).getAttribute("aria-invalid")).toBe(
       "true",
     );
     expect(leavingIsBlocked()).toBe(true);
@@ -703,13 +708,16 @@ it("discards the retained 503 draft at the original verified expiry", async () =
   expect(original.isConnected).toBe(true);
   await act(async () => vi.advanceTimersByTimeAsync(1_001));
   expect(original.isConnected).toBe(false);
-  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+  expect(window.location.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/login(?:\?|$)/),
+  );
 });
 it("discards ownership on confirmed logout even when get-session subsequently returns 503", async () => {
   await mount();
   draft();
   const original = form();
-  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Tài khoản/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Đăng xuất" }));
   sessionReply = async () => unavailable();
   await act(async () => vi.advanceTimersByTimeAsync(10));
   expect(original.isConnected).toBe(false);
@@ -721,7 +729,8 @@ it("invalidates the latest verified owner when session refresh completes during 
   const original = form();
   const signingOut = deferred();
   logoutReply = () => signingOut.promise;
-  fireEvent.click(screen.getByRole("button", { name: "Đăng xuất" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Tài khoản/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Đăng xuất" }));
   await act(async () => vi.advanceTimersByTimeAsync(0));
   await refresh(Promise.resolve(Response.json(session())));
   expect(form()).toBe(original);
@@ -731,4 +740,33 @@ it("invalidates the latest verified owner when session refresh completes during 
   expect(original.isConnected).toBe(false);
   await act(async () => vi.advanceTimersByTimeAsync(10));
   expect(screen.queryByLabelText(/Tên sự kiện/)).toBeNull();
+});
+
+it.each([
+  ["admin", "/admin"],
+  ["staff", "/staff"],
+])(
+  "routes %s from the shared login using the verified role",
+  async (role, destination) => {
+    window.history.replaceState(
+      null,
+      "",
+      "/login?next=https%3A%2F%2Fevil.test",
+    );
+    sessionReply = async () => Response.json(session("internal-user", role));
+    render(<AdminArea route="login" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(window.location.replace).toHaveBeenCalledWith(destination);
+    expect(screen.queryByLabelText("Mật khẩu")).toBeNull();
+  },
+);
+it("shows one neutral login form for anonymous internal users", async () => {
+  window.history.replaceState(null, "", "/login");
+  sessionReply = async () => Response.json(null);
+  render(<AdminArea route="login" />);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(
+    screen.getByRole("heading", { name: "Đăng nhập Edge Event" }),
+  ).toBeTruthy();
+  expect(screen.getAllByLabelText("Email")).toHaveLength(1);
 });

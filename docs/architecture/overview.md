@@ -17,15 +17,17 @@ Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
 require separate run evidence.
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
-show a paginated list; `/events/:slug` shows event details. Native document links
-preserve browser history, reload, new tabs, and page context via `?page=` without a
-routing dependency. The existing SPA asset fallback serves these document URLs;
+show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the
+document. Direct URLs, reload, new tabs, search/page context and Back/Forward
+remain available through the SPA asset fallback;
 `/api/*` continues to run the Worker before static assets.
 
 `src/react-app/features/events/` owns the local public DTO validation, same-origin
 API client, abortable request state, cards, feedback states, and pages. It consumes
 `{ events, pagination }` and direct event detail responses without changing shared
-contracts. Event dates use Unix milliseconds and display in `Asia/Ho_Chi_Minh`.
+contracts. Server-side `q`/`time` filters paginate the full result set. Optional HTTPS
+cover URLs use no-referrer image loading and a calendar fallback. Event dates use
+Unix milliseconds and display in `Asia/Ho_Chi_Minh`.
 The detail action opens `/events/:slug/register`. The registration module uses
 `registerEventSchema` and `POST /api/events/:id/register`, with a per-form
 synchronous submission lock. It maps validation and availability errors without
@@ -48,11 +50,17 @@ This does not remove the secret URL from browser history or change server cache
 headers; no client analytics, token logging, browser storage, or external QR
 service is introduced.
 
-`/staff/check-in` opens the Staff/Admin login and scanner. The scanner supports
-camera and manual token entry, shares the issued-token validation with the API,
-and accepts one decoded payload per camera opening. The server enforces
-authorization and atomic check-in with its success audit log. See the
-[QR check-in demo](../development/qr-checkin-demo.md) for mobile and staging checks.
+`/staff` and `/staff/events` open the Staff workspace with the shared sidebar shell.
+The legacy `/staff/check-in` is an event picker entry. Staff sees only published
+assigned events; Admin can operate all published events. The selected route
+`/staff/events/:id/check-in` loads server-authorized metadata before mounting the
+scanner, with no manual event ID input. Many Staff can share an event and one Staff
+can handle many events. Session checks on entry, visibility/BFCache restore and
+expiry fail closed; hiding/logout/denial unmounts the camera. A 403 removes the
+scanner; old-event/unmounted responses cannot update a new scanner. Network/5xx or
+malformed write responses show an unknown outcome and are never replayed automatically.
+The backend rechecks assignment in the atomic check-in UPDATE. See the
+[QR check-in demo](../development/qr-checkin-demo.md).
 
 `features/tickets/ticket-qr.ts` encodes exactly `qrToken` (the check-in `rawToken`)
 using `qr`, without PII, event ID, ticket code, or URL. A medium ECC matrix with a
@@ -60,15 +68,23 @@ four-module quiet zone is rasterized at integer module sizes, at least 768px
 square. The browser canvas produces a PNG; display and download share that exact
 data URL. Cancelled/used tickets and non-published events do not offer a usable
 QR or download. Staff check-in remains the authoritative status check; attendees
-can refresh the displayed status. No scanner/check-in API behavior changes.
+can refresh the displayed status. Confirmed tickets offer cancellation using the
+existing email/ticket-code API after claim. QR is hidden while cancellation runs,
+then the authoritative claim state is reloaded even after a lost response. No
+external image is loaded on the private claim page.
 
-`features/admin/` owns the lazy-loaded `/admin/login` and `/admin` frontend.
+`features/admin/` owns the shared lazy-loaded `/login` and guarded `/admin` frontend.
+There is one login form for both internal roles. Verified Admin defaults to
+`/admin`, Staff to `/staff`; a permitted internal `next` destination is retained.
+External URLs, login loops and destinations outside the role are discarded.
+`/admin/login` remains a compatibility redirect to `/login`. The Staff workspace
+redirects anonymous/expired sessions to this shared form, with no separate login UI.
 The existing Better Auth React client calls same-origin `/api/auth` with cookies:
 `signIn.email`, `useSession`/`get-session`, and `signOut`. No browser token or
 credential persistence is added. Native auth errors are mapped separately from
 the business API error envelope. `200 null` is anonymous; only a validated,
 unexpired Admin session renders the shell. Initial loading and errors fail closed;
-Staff sees a denial with logout instead of a nonexistent Staff route. Background
+Staff sees a denial with logout and a link back to the Staff workspace. Background
 revalidation of an unexpired cached Admin keeps the protected subtree mounted,
 hidden and inert, preserving dirty event forms and ownership of pending saves.
 The mutation context denies new submits until access is confirmed, including
@@ -100,31 +116,40 @@ attendance analytics, Staff management and public events.
 
 `features/admin/events/` owns `/admin/events`, `/admin/events/new`,
 `/admin/events/:id`, `/admin/events/:id/edit` and
-`/admin/events/:id/registrations`. They share the Admin session guard and shell.
-The client uses the existing five Admin Event APIs with same-origin cookies and
+`/admin/events/:id/registrations`, plus `/admin/events/:id/staff`. They share the
+Admin session guard and shell. Event navigation links information, registrations,
+analytics and assignments; list filters, reset, refresh and successful-load times
+are visible. Assignment writes are idempotent by pair and require the same mutation
+gate as event forms; confirmation portals disappear during blocked revalidation.
+The client uses the Admin Event APIs with same-origin cookies and
 validates their direct event, `{ events, pagination }` and
 `{ registrations, pagination }` responses. Create always makes a draft; only
-supported, changed fields enter PATCH requests. Forms reuse the shared Zod
+supported, changed fields enter PATCH requests. The UI omits slug; the backend
+generates it on create and keeps it when the title changes. Optional cover URLs
+can be cleared with null. Terminal transitions require the saved event name.
+Forms reuse the shared Zod
 schemas, interpret date inputs as Vietnam time (UTC+7), preserve milliseconds and
 send Unix milliseconds. Terminal statuses cannot reopen; capacity cannot fall
 below known active registrations. The server rechecks concurrent changes.
-Native document navigation preserves direct URLs, F5 and Back/Forward. API 401
-redirects to login; 403 shows denial. No token storage, registration cancellation,
-export, event deletion or backend changes are introduced.
+Client navigation retains the workspace shell and uses a blocker dialog for unsaved
+event forms and private receipts; beforeunload still protects real document exits.
+ScrollRestoration restores per-entry positions without storing private URLs.
+The sidebar footer account menu contains logout. API 401
+redirects to login; 403 shows denial. No token storage, Admin cancellation/export or event deletion is introduced.
 
 `features/admin/analytics/` owns `/admin/analytics?eventId=...&page=...` under
 the same Admin guard. The selector pages through the real Admin event list (50
-per page); native GET navigation preserves selection on reload and Back/Forward.
+per page); router GET forms preserve selection on reload and Back/Forward.
 The existing Admin client validates the direct analytics DTO at runtime and
 fetches event detail for location and schedule. Six KPI cards use backend counts
 and percentage values, with no client-side division. Recharts/shadcn render
 successful scans in 15-minute buckets and all scan results, with accessible data
 tables and explicit empty states. Dates use Vietnam time; unknown scan result
-codes retain a text label. Manual refresh discards stale content while loading;
-cancelled requests cannot publish data. API errors reuse the existing 401 login
+codes retain a text label. A refresh of the same query retains the last successful data and marks the
+refresh button busy. A changed query shows a regional skeleton; errors hide
+stale data. Cancelled requests cannot publish data. API errors reuse the existing 401 login
 redirect, 403 denial and retry flow. The report is loaded only after Admin access
-is verified; Recharts is lazy-loaded with this route. No backend, auth, database,
-dependency or theme changes are required. Metric semantics and limitations are
+is verified; Recharts is lazy-loaded with this route. The successful-load time is displayed after manual refresh. Metric semantics and limitations are
 described in the [analytics API contract](backend-design.md#admin-get-apiadmineventsidanalytics).
 
 `features/admin/staff/` owns `/admin/staff`, under the same Admin guard, identity
@@ -134,7 +159,8 @@ pagination); POST returns a direct account with HTTP 201. Both DTOs contain
 `id`, `name`, `email`, `role: "staff"` and ISO datetime `createdAt`. The form reuses
 `createStaffSchema`: trimmed name (2–50), trimmed/lowercase email and an initial
 password of at least 8 characters. The POST body contains only name/email/password.
-The server assigns Staff; no public signup or role selector is introduced.
+The server assigns the Staff role; event access is granted separately in the event
+assignment panel. No public signup or role selector is introduced.
 
 `admin/api.ts` shares the existing cookie/no-store HTTP transport and error class
 with Event/Analytics clients (the old Event error export remains an alias).
@@ -148,6 +174,12 @@ Credentials are never logged or stored in browser storage. The password exists
 only in the form/request until success or unmount; the browser's password manager
 remains user-controlled. No account editing/deletion, password reset, email
 invitation or server-side pagination is supported by this UI.
+
+`features/admin/dashboard-page.tsx` consumes Admin-only `/api/admin/dashboard`.
+The server counts all events, non-cancelled registrations, checked-in attendees and
+Staff, then returns status counts and bounded upcoming/draft lists. Counts use
+independent aggregates rather than joins or per-event analytics calls. Data reflects
+the last load, with manual refresh; no realtime/trend metric is fabricated.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
@@ -164,13 +196,16 @@ Secrets remain server-side. The QR payload is an opaque token; only its SHA-256
 hash is stored in registrations.
 
 Ticket confirmations use Brevo's HTTPS API through the Worker's native `fetch`.
-An empty API key simulates delivery locally. Sender verification, configuration,
+The shared HTML/plain-text renderer uses inline table layouts, full Vietnam schedule,
+location, private ticket link and a manual-link fallback; user content is escaped
+and no remote image/font/QR service is loaded. An empty API key simulates delivery locally. Sender verification, configuration,
 and delivery checks are covered in [ticket email setup](../development/setup.md#ticket-email-with-brevo).
 
 See [backend design](backend-design.md) for API behavior and response contracts,
 [database schema](database-schema.md) for constraints and transaction rules, and
 [development setup](../development/setup.md) for Swagger and first-admin setup.
-These implemented APIs do not establish completion of the planned product UI.
+The accepted product workflows are listed in [requirements](../product/requirements.md);
+actual verification results remain separate from this architecture description.
 
 ## Frontend foundation
 

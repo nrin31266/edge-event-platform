@@ -3,7 +3,7 @@ import { eventStatusSchema, type EventStatus } from "./api";
 export type AdminEventRoute =
   | { kind: "list"; page: number; status: EventStatus | "all" }
   | { kind: "create" }
-  | { kind: "detail" | "edit"; id: string }
+  | { kind: "detail" | "edit" | "staff"; id: string }
   | { kind: "registrations"; id: string; page: number };
 
 export function adminEventHref(id: string, action = "") {
@@ -22,14 +22,16 @@ export function parseAdminEventRoute(url: URL): AdminEventRoute | null {
     return { kind: "list", page, status: status.success ? status.data : "all" };
   }
   if (/^\/admin\/events\/new\/?$/.test(url.pathname)) return { kind: "create" };
-  const match = /^\/admin\/events\/([^/]+)(?:\/(edit|registrations))?\/?$/.exec(
-    url.pathname,
-  );
+  const match =
+    /^\/admin\/events\/([^/]+)(?:\/(edit|registrations|staff))?\/?$/.exec(
+      url.pathname,
+    );
   if (!match) return null;
   try {
     const id = decodeURIComponent(match[1]);
     if (match[2] === "registrations")
       return { kind: "registrations", id, page };
+    if (match[2] === "staff") return { kind: "staff", id };
     return { kind: match[2] === "edit" ? "edit" : "detail", id };
   } catch {
     return null;

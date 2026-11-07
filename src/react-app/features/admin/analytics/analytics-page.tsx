@@ -1,3 +1,4 @@
+import { Form, Link } from "react-router";
 import { useCallback } from "react";
 import { RiRefreshLine, RiArrowRightLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   EventBadge,
 } from "../events/event-ui";
 import { useAdminRequest } from "../events/use-admin-request";
+import { EventNav } from "../events/event-nav";
 import { adminEventHref } from "../events/navigation";
 import { analyticsHref, parseAnalyticsQuery } from "./navigation";
 import { formatAnalyticsSlot } from "./format";
@@ -37,10 +39,7 @@ export function AnalyticsPage() {
   const { state, retry } = useAdminRequest(load);
   return (
     <>
-      <AdminHeading
-        title="Thống kê tham dự"
-        description="Theo dõi đăng ký, check-in và kết quả quét vé của từng sự kiện. Dữ liệu được tải khi mở trang hoặc làm mới."
-      />
+      <AdminHeading title="Thống kê tham dự" />
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Chọn sự kiện</CardTitle>
@@ -60,7 +59,7 @@ export function AnalyticsPage() {
             />
           ) : (
             <>
-              <form
+              <Form
                 action="/admin/analytics"
                 method="get"
                 className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end"
@@ -96,7 +95,7 @@ export function AnalyticsPage() {
                   Xem thống kê
                   <RiArrowRightLine aria-hidden="true" data-icon="inline-end" />
                 </Button>
-              </form>
+              </Form>
               <p className="text-xs text-muted-foreground">
                 Danh sách chọn: trang {state.data.pagination.page} /{" "}
                 {state.data.pagination.totalPages}, tổng{" "}
@@ -135,13 +134,19 @@ function SelectedAnalytics({ id }: { id: string }) {
     },
     [id],
   );
-  const { state, retry } = useAdminRequest(load);
+  const { state, retry, loadedAt, isRefreshing } = useAdminRequest(load);
   if (state.status === "loading") return <AdminLoading />;
   if (state.status === "error")
     return <AdminRequestError error={state.error} retry={retry} />;
   const { analytics, event } = state.data;
   return (
     <>
+      <EventNav id={id} active="analytics" />
+      {loadedAt ? (
+        <p className="text-xs text-muted-foreground">
+          Đã tải thành công lúc {formatAnalyticsSlot(loadedAt)} (UTC+7)
+        </p>
+      ) : null}
       <section
         aria-label="Sự kiện đang thống kê"
         className="flex min-w-0 flex-wrap items-start justify-between gap-5 rounded-xl border bg-muted/20 p-5 sm:p-6"
@@ -158,15 +163,26 @@ function SelectedAnalytics({ id }: { id: string }) {
             {formatAnalyticsSlot(event.startTime)} —{" "}
             {formatAnalyticsSlot(event.endTime)} (UTC+7)
           </p>
-          <a
-            href={adminEventHref(id)}
+          <Link
+            to={adminEventHref(id)}
             className="self-start rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
           >
             Chi tiết sự kiện
-          </a>
+          </Link>
         </div>
-        <Button variant="outline" onClick={retry}>
-          <RiRefreshLine aria-hidden="true" data-icon="inline-start" />
+        <Button
+          variant="outline"
+          onClick={retry}
+          disabled={isRefreshing}
+          aria-busy={isRefreshing}
+        >
+          <RiRefreshLine
+            aria-hidden="true"
+            data-icon="inline-start"
+            className={
+              isRefreshing ? "animate-spin motion-reduce:animate-none" : ""
+            }
+          />
           Làm mới dữ liệu
         </Button>
       </section>

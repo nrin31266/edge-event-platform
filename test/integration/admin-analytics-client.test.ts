@@ -137,3 +137,58 @@ it("denies Staff and rejects an expired Admin session", async () => {
     status: 401,
   });
 });
+
+it("keeps cancelled tickets out of occupancy and orders slots across Vietnam midnight", async () => {
+  const api = await client();
+  const id = "evt_analytics_overnight";
+  const times = [Date.UTC(2026, 10, 20, 16, 59), Date.UTC(2026, 10, 20, 17, 1)];
+  await env.DB.prepare(
+    "INSERT INTO events (id,title,slug,location,start_time,end_time,max_capacity,current_registrations,status,created_at,updated_at) VALUES (?,'Overnight','analytics-overnight','Hall A',?,?,10,2,'completed',1,1)",
+  )
+    .bind(id, times[0] - 3600000, times[1] + 3600000)
+    .run();
+  for (const [index, status] of [
+    "checked_in",
+    "checked_in",
+    "cancelled",
+  ].entries()) {
+    await env.DB.prepare(
+      "INSERT INTO registrations (id,event_id,attendee_name,attendee_email,ticket_code,qr_token_hash,status,checked_in_at,created_at,updated_at) VALUES (?,?,'Demo',?,?,?,?,?,1,1)",
+    )
+      .bind(
+        `${id}_${index}`,
+        id,
+        `overnight${index}@example.test`,
+        `EVT-OVERNIGHT-${index}`,
+        `hash-overnight-${index}`,
+        status,
+        times[index] ?? null,
+      )
+      .run();
+  }
+  for (const [index, time] of times.entries())
+    await env.DB.prepare(
+      "INSERT INTO checkin_logs (id,event_id,scanned_hash,staff_id,scan_result,scanned_at) VALUES (?,?,'demo-hash','usr_staff_01','success',?)",
+    )
+      .bind(`${id}_log_${index}`, id, time)
+      .run();
+  const data = await api.analytics(id);
+  expect(data.summary).toMatchObject({
+    totalRegistrations: 2,
+    totalCheckedIn: 2,
+    occupancyRate: 20,
+    attendanceRate: 100,
+  });
+  expect(data.timeSeries).toEqual([
+    {
+      timeSlot: Date.UTC(2026, 10, 20, 16, 45),
+      formattedTime: "23:45",
+      count: 1,
+    },
+    {
+      timeSlot: Date.UTC(2026, 10, 20, 17, 0),
+      formattedTime: "00:00",
+      count: 1,
+    },
+  ]);
+});

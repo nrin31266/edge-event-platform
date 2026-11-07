@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { RiRefreshLine, RiTeamLine } from "@remixicon/react";
-import { Button } from "@/components/ui/button";
+import { RiTeamLine } from "@remixicon/react";
+import { RefreshButton } from "@/components/refresh-button";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -113,7 +113,7 @@ export function StaffManagementPage() {
     (signal: AbortSignal) => adminStaffApi.list(signal),
     [],
   );
-  const { state, retry } = useAdminRequest(load);
+  const { state, retry, isRefreshing } = useAdminRequest(load);
   const [denied, setDenied] = useState<AdminApiError | null>(null);
   const accessError =
     denied ??
@@ -124,18 +124,11 @@ export function StaffManagementPage() {
   if (accessError) return <AdminRequestError error={accessError} />;
   return (
     <>
-      <AdminHeading
-        title="Quản lý nhân viên"
-        description="Cấp tài khoản nội bộ cho đội ngũ soát vé và xem danh sách nhân viên hiện có."
-      >
-        <Button
-          variant="outline"
+      <AdminHeading title="Nhân sự">
+        <RefreshButton
           onClick={retry}
-          disabled={state.status === "loading"}
-        >
-          <RiRefreshLine aria-hidden="true" data-icon="inline-start" />
-          Làm mới danh sách
-        </Button>
+          busy={state.status === "loading" || isRefreshing}
+        />
       </AdminHeading>
       <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
         <Card className="min-w-0">

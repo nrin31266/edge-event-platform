@@ -1,0 +1,175 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-07T17:24:05Z" },
+  "title": "Edge Event — Bàn điều phối sự kiện",
+  "launch": { "view": "canvas" },
+  "pages": [
+    { "id": "admin", "name": "01 · Điều phối" },
+    { "id": "staff", "name": "02 · Vận hành tại cổng" },
+    { "id": "public", "name": "03 · Người tham dự" }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1040,
+      "title": "Admin · Tổng quan",
+      "page": "admin",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "EventWorkspace.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "Admin · Không gian sự kiện & phân công",
+      "page": "admin",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "EventForm.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "Admin · Tạo sự kiện",
+      "page": "admin",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StaffAccounts.dc.html": {
+      "x": 0,
+      "y": 1240,
+      "w": 1440,
+      "h": 960,
+      "title": "Admin · Tài khoản nhân sự",
+      "page": "admin",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StaffHome.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "Staff · Sự kiện được giao",
+      "page": "staff",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Scanner.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1040,
+      "title": "Staff · Bàn soát vé",
+      "page": "staff",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ScannerMobile.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Staff · Soát vé trên điện thoại",
+      "page": "staff",
+      "is_interactive": true
+    },
+    "Explore.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1080,
+      "title": "Public · Khám phá",
+      "page": "public",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "EventDetail.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1040,
+      "title": "Public · Chi tiết sự kiện",
+      "page": "public",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Registration.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1280,
+      "h": 960,
+      "title": "Public · Đăng ký",
+      "page": "public",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Ticket.dc.html": {
+      "x": 4400,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Public · Vé trên điện thoại",
+      "page": "public",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "EventWorkspace.dc.html",
+    "EventForm.dc.html",
+    "StaffAccounts.dc.html",
+    "StaffHome.dc.html",
+    "Scanner.dc.html",
+    "ScannerMobile.dc.html",
+    "Explore.dc.html",
+    "EventDetail.dc.html",
+    "Registration.dc.html",
+    "Ticket.dc.html"
+  ],
+  "notes": {
+    "admin-title": {
+      "x": 0,
+      "y": -300,
+      "text": "ĐIỀU PHỐI · Biết việc cần làm, đến đúng sự kiện",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "admin"
+    },
+    "staff-title": {
+      "x": 0,
+      "y": -300,
+      "text": "VẬN HÀNH · Chọn sự kiện được giao, xác thực từng vé",
+      "kind": "title1",
+      "maxW": 3430,
+      "page": "staff"
+    },
+    "public-title": {
+      "x": 0,
+      "y": -300,
+      "text": "THAM DỰ · Khám phá → đăng ký → giữ vé riêng",
+      "kind": "title1",
+      "maxW": 4790,
+      "page": "public"
+    },
+    "source": {
+      "x": 1520,
+      "y": 1240,
+      "w": 620,
+      "text": "Đề xuất thiết kế, chưa phải ứng dụng đã triển khai. Tổng quan lấy trạng thái ban đầu của scripts/fixtures/local-d1-seed.sql: 5 sự kiện, 2 công bố, 1 nháp, 0 đăng ký, 0 check-in, 1 Staff. Tab Thống kê dùng test/fixtures/analytics.ts và ghi rõ fixture riêng. Ngày và thông tin cá nhân chưa có dùng placeholder. Phân công là yêu cầu mới đã được người dùng chọn; các màn Staff thể hiện trạng thái sau khi Admin phân công.",
+      "page": "admin"
+    },
+    "scope": {
+      "x": 2240,
+      "y": 1240,
+      "w": 620,
+      "text": "Phạm vi, API, migration, hồi quy và các bước nghiệm thu nằm trong PROPOSAL.md cùng thư mục project. Giữ theme ứng dụng và bộ UI hiện có. Không bổ sung R2, email tự động, thanh toán hoặc realtime. Các nút trong canvas chỉ mô phỏng trạng thái hoặc chuyển artboard, không gọi API thật.",
+      "page": "admin"
+    }
+  },
+  "designSystems": []
+}

@@ -146,6 +146,23 @@ describe("admin event navigation and Vietnam time", () => {
 });
 
 describe("admin event form and HTTP boundary", () => {
+  it("creates without requiring a client slug and sends the optional cover", async () => {
+    const api = createAdminEventsApi(async (_path, init) => {
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty("slug");
+      expect(JSON.parse(String(init?.body))).toHaveProperty(
+        "imageUrl",
+        "https://example.test/cover.jpg",
+      );
+      return Response.json(event, { status: 201 });
+    });
+    expect(
+      await createEventSubmitter(api)({
+        ...values,
+        slug: "",
+        imageUrl: "https://example.test/cover.jpg",
+      }),
+    ).toMatchObject({ status: "success" });
+  });
   it.each([
     { ...values, title: "" },
     { ...values, slug: "Bad Slug" },

@@ -4,8 +4,17 @@ export type EventRoute =
   | { kind: "registration"; slug: string; page: number }
   | { kind: "not-found" };
 
-// Navigation uses document links. The existing SPA fallback serves direct URLs;
-// the browser owns reload, history, new tabs, and scroll restoration.
+export function eventContextSearch(page: number, search: string) {
+  const source = new URLSearchParams(search);
+  const params = new URLSearchParams({ page: String(page) });
+  for (const key of ["q", "time", "view"]) {
+    const value = source.get(key);
+    if (value) params.set(key, value);
+  }
+  return `?${params}`;
+}
+
+// React Router handles navigation; direct URLs still use the Worker SPA fallback.
 export function parseEventRoute(url: URL): EventRoute {
   const rawPage = url.searchParams.get("page") ?? "1";
   const value = Number(rawPage);

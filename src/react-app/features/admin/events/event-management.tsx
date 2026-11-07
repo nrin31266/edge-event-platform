@@ -13,14 +13,20 @@ export function EventManagement() {
   if (route.kind === "create")
     return (
       <>
-        <AdminHeading
-          title="Tạo sự kiện"
-          description="Lên lịch, chọn địa điểm và chuẩn bị bản nháp cho sự kiện tiếp theo."
-        />
+        <AdminHeading title="Tạo sự kiện" />
         <AdminEventForm />
       </>
     );
   if (route.kind === "registrations")
-    return <AdminRegistrations id={route.id} page={route.page} />;
-  return <AdminEventDetail id={route.id} edit={route.kind === "edit"} />;
+    return (
+      <AdminRegistrations key={route.id} id={route.id} page={route.page} />
+    );
+  return (
+    <AdminEventDetail
+      key={route.id}
+      id={route.id}
+      edit={route.kind === "edit"}
+      staff={route.kind === "staff"}
+    />
+  );
 }

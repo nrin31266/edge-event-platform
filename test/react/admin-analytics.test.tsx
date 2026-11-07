@@ -2,11 +2,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { render } from "./render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { analyticsFixture, emptyAnalyticsFixture } from "../fixtures/analytics";
 import { analyticsSchema } from "../../src/react-app/features/admin/analytics/schema";
@@ -151,9 +151,11 @@ it("restores selection from a direct URL, loads and refreshes without overlappin
     screen.getByRole("link", { name: "Chi tiết sự kiện" }).getAttribute("href"),
   ).toBe("/admin/events/evt_analytics");
   fireEvent.click(screen.getByRole("button", { name: "Làm mới dữ liệu" }));
-  expect(await screen.findByText("Đang tải dữ liệu…")).toBeTruthy();
-  expect(screen.queryByText("66,7%")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Làm mới dữ liệu" })).toBeNull();
+  expect(screen.queryByText("Đang tải dữ liệu…")).toBeNull();
+  expect(screen.getByText("66,7%")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Làm mới dữ liệu" }),
+  ).toHaveProperty("disabled", true);
   await act(async () => complete(Response.json(emptyAnalyticsFixture)));
   expect(await screen.findAllByText("0%")).toHaveLength(2);
   expect(
@@ -229,7 +231,11 @@ it("uses the existing login redirect for an expired session (401)", async () => 
   await screen.findByText(
     "Phiên đăng nhập đã hết hạn. Đang chuyển về trang đăng nhập…",
   );
-  await waitFor(() => expect(redirect).toHaveBeenCalledWith("/admin/login"));
+  await waitFor(() =>
+    expect(redirect).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/login(?:\?|$)/),
+    ),
+  );
   expect(screen.queryByLabelText("Chỉ số tham dự")).toBeNull();
 });
 it("preserves the selected event across selector pages", async () => {

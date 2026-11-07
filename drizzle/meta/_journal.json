@@ -22,6 +22,13 @@
       "when": 1793826987894,
       "tag": "0002_kind_human_cannonball",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1794074087760,
+      "tag": "0003_massive_norrin_radd",
+      "breakpoints": true
     }
   ]
 }

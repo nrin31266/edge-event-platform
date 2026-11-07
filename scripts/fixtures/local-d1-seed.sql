@@ -33,3 +33,10 @@ VALUES
   ('evt_cancelled_demo', 'Cancelled demo', 'cancelled-demo', 'Terminal event for conflict checks.', 'Hall D', (unixepoch() - 86400) * 1000, (unixepoch() - 79200) * 1000, 10, 0, 'cancelled', 'usr_admin_01', unixepoch() * 1000, unixepoch() * 1000),
   ('evt_completed_demo', 'Completed demo', 'completed-demo', 'Terminal event for conflict checks.', 'Hall E', (unixepoch() - 86400) * 1000, (unixepoch() - 79200) * 1000, 10, 0, 'completed', 'usr_admin_01', unixepoch() * 1000, unixepoch() * 1000)
 ON CONFLICT(id) DO NOTHING;
+
+-- Fixture-only event grants; production Staff must be assigned by Admin.
+INSERT INTO event_staff (event_id,staff_id,assigned_by,assigned_at)
+VALUES
+  ('evt_cloud_2026','usr_staff_01','usr_admin_01',unixepoch()*1000),
+  ('evt_capacity_demo','usr_staff_01','usr_admin_01',unixepoch()*1000)
+ON CONFLICT(event_id,staff_id) DO NOTHING;

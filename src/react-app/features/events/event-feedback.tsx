@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import {
   RiCalendarEventLine,
   RiErrorWarningLine,
@@ -5,7 +6,6 @@ import {
 } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Empty,
   EmptyContent,
@@ -16,7 +16,13 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function EventLoading({ detail = false }: { detail?: boolean }) {
+export function EventLoading({
+  detail = false,
+  list = false,
+}: {
+  detail?: boolean;
+  list?: boolean;
+}) {
   return (
     <div
       role="status"
@@ -28,24 +34,54 @@ export function EventLoading({ detail = false }: { detail?: boolean }) {
         aria-hidden="true"
         className={
           detail
-            ? "grid gap-6 lg:grid-cols-[2fr_1fr]"
-            : "grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+            ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12"
+            : list
+              ? "flex flex-col gap-4"
+              : "grid gap-6 md:grid-cols-2 xl:grid-cols-3"
         }
       >
-        {(detail ? [1, 2] : [1, 2, 3]).map((key) => (
-          <Card key={key}>
-            <CardHeader className="gap-4">
-              <Skeleton className="h-20 w-20 motion-reduce:animate-none" />
-              <Skeleton className="h-7 w-4/5 motion-reduce:animate-none" />
-              <Skeleton className="h-4 w-full motion-reduce:animate-none" />
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <Skeleton className="h-4 w-3/4 motion-reduce:animate-none" />
-              <Skeleton className="h-4 w-2/3 motion-reduce:animate-none" />
-              <Skeleton className="h-10 w-full motion-reduce:animate-none" />
-            </CardContent>
-          </Card>
-        ))}
+        {detail ? (
+          <>
+            <Skeleton className="aspect-[16/10] w-full rounded-2xl" />
+            <div className="grid gap-6">
+              <Skeleton className="h-6 w-20" />
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-14 w-4/5" />
+              <Skeleton className="h-12 w-3/4" />
+              <Skeleton className="h-32 w-full rounded-xl" />
+            </div>
+          </>
+        ) : (
+          [1, 2, 3].map((key) => (
+            <div
+              key={key}
+              className={
+                list
+                  ? "flex gap-4 rounded-xl border p-4 sm:gap-6 sm:p-5"
+                  : "overflow-hidden rounded-xl border"
+              }
+            >
+              <Skeleton
+                className={
+                  list
+                    ? "aspect-square w-24 shrink-0 rounded-lg sm:w-36"
+                    : "aspect-[16/9] w-full rounded-none"
+                }
+              />
+              <div
+                className={
+                  list ? "grid flex-1 content-start gap-4" : "grid gap-5 p-6"
+                }
+              >
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-7 w-4/5" />
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-2/3" />
+                {!list ? <Skeleton className="mt-4 h-10 w-full" /> : null}
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
@@ -96,7 +132,7 @@ export function EventEmpty({
           <Button
             variant="outline"
             nativeButton={false}
-            render={<a href={href} />}
+            render={<Link to={href} />}
           >
             {action ?? "Về danh sách sự kiện"}
           </Button>

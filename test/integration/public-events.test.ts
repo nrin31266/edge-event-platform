@@ -66,6 +66,7 @@ describe("public event detail", () => {
       title: "Public event visibility test",
       slug,
       description: null,
+      imageUrl: null,
       location: "Test venue",
       startTime: now + 60_000,
       endTime: now + 120_000,

@@ -1,13 +1,8 @@
+import { Link } from "react-router";
 import { useCallback } from "react";
-import { RiArrowLeftLine, RiEditLine, RiGroupLine } from "@remixicon/react";
+import { RiArrowLeftLine, RiEditLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { formatEventDate, formatEventTime } from "../../events/format";
 import { adminEventsApi } from "./api";
 import {
@@ -19,21 +14,24 @@ import {
 import { useAdminRequest } from "./use-admin-request";
 import { adminEventHref } from "./navigation";
 import { AdminEventForm } from "./event-form";
-import { analyticsHref } from "../analytics/navigation";
+import { EventAssignments } from "./event-assignments";
+import { EventNav } from "./event-nav";
 
 export function AdminEventDetail({
   id,
   edit = false,
+  staff = false,
 }: {
   id: string;
   edit?: boolean;
+  staff?: boolean;
 }) {
   const load = useCallback(
     (signal: AbortSignal) => adminEventsApi.get(id, signal),
     [id],
   );
   const { state, retry } = useAdminRequest(load);
-  if (state.status === "loading") return <AdminLoading />;
+  if (state.status === "loading") return <AdminLoading layout="detail" />;
   if (state.status === "error")
     return <AdminRequestError error={state.error} retry={retry} />;
   const event = state.data;
@@ -68,48 +66,27 @@ export function AdminEventDetail({
         variant="ghost"
         className="self-start"
         nativeButton={false}
-        render={<a href="/admin/events" />}
+        render={<Link to="/admin/events" />}
       >
         <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
         Danh sách sự kiện
       </Button>
-      <AdminHeading
-        title={edit ? "Chỉnh sửa sự kiện" : event.title}
-        description={
-          edit
-            ? `Cập nhật thông tin của ${event.title}.`
-            : "Thông tin quản trị. Tất cả ngày giờ hiển thị theo múi giờ Việt Nam (UTC+7)."
-        }
-      >
+      <AdminHeading title={edit ? "Chỉnh sửa sự kiện" : event.title}>
         {!edit ? (
-          <>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={analyticsHref(id)} />}
-            >
-              Thống kê tham dự
-            </Button>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={adminEventHref(id, "registrations")} />}
-            >
-              <RiGroupLine aria-hidden="true" data-icon="inline-start" />
-              Người đăng ký
-            </Button>
-            <Button
-              nativeButton={false}
-              render={<a href={adminEventHref(id, "edit")} />}
-            >
-              <RiEditLine aria-hidden="true" data-icon="inline-start" />
-              Chỉnh sửa
-            </Button>
-          </>
+          <Button
+            nativeButton={false}
+            render={<Link to={adminEventHref(id, "edit")} />}
+          >
+            <RiEditLine aria-hidden="true" data-icon="inline-start" />
+            Chỉnh sửa
+          </Button>
         ) : null}
       </AdminHeading>
+      {!edit ? <EventNav id={id} active={staff ? "staff" : "detail"} /> : null}
       {edit ? (
         <AdminEventForm key={event.updatedAt} event={event} />
+      ) : staff ? (
+        <EventAssignments id={id} />
       ) : (
         <>
           <div className="flex flex-wrap gap-3">
@@ -121,7 +98,6 @@ export function AdminEventDetail({
           <Card>
             <CardHeader>
               <CardTitle>Lịch và thông tin sự kiện</CardTitle>
-              <CardDescription>/{event.slug}</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
@@ -145,14 +121,28 @@ export function AdminEventDetail({
             </CardContent>
           </Card>
           {event.status === "published" ? (
-            <Button
-              variant="outline"
-              className="self-start"
-              nativeButton={false}
-              render={<a href={`/events/${encodeURIComponent(event.slug)}`} />}
-            >
-              Xem trang sự kiện công khai
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                nativeButton={false}
+                render={
+                  <Link
+                    to={`/staff/events/${encodeURIComponent(id)}/check-in`}
+                  />
+                }
+              >
+                Mở bàn soát vé
+              </Button>
+              <Button
+                variant="outline"
+                className="self-start"
+                nativeButton={false}
+                render={
+                  <Link to={`/events/${encodeURIComponent(event.slug)}`} />
+                }
+              >
+                Xem trang sự kiện công khai
+              </Button>
+            </div>
           ) : null}
         </>
       )}

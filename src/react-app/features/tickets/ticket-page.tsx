@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
 import {
   RiArrowLeftLine,
   RiRefreshLine,
@@ -19,7 +20,17 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatEventDate, formatEventTime } from "@/features/events/format";
 import type { TicketClaimData } from "../../../shared/types/api";
-import { fetchTicket, TicketApiError } from "./api";
+import { fetchTicket, cancelTicket, TicketApiError } from "./api";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 import { getTicketStatus } from "./ticket-status";
 import { TicketQrView } from "./ticket-qr-view";
 import type { TicketRoute } from "./navigation";
@@ -35,6 +46,54 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
       : { status: "error", error: new TicketApiError("MISSING_TOKEN") },
   );
   const [attempt, setAttempt] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [notice, setNotice] = useState("");
+  const cancelLock = useRef(false);
+  const lifetime = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new ticket invalidates earlier cancellation responses.
+  useEffect(() => {
+    lifetime.current++;
+    setConfirming(false);
+    setCancelling(false);
+    setNotice("");
+    cancelLock.current = false;
+    return () => {
+      lifetime.current++;
+    };
+  }, [ticketCode, token]);
+  async function cancel() {
+    if (
+      cancelLock.current ||
+      state.status !== "ready" ||
+      state.ticket.status !== "confirmed"
+    )
+      return;
+    const current = lifetime.current;
+    cancelLock.current = true;
+    setCancelling(true);
+    setNotice("");
+    try {
+      await cancelTicket(state.ticket);
+      if (current === lifetime.current)
+        setNotice(
+          "Yêu cầu hủy đã được xử lý. Trạng thái hiển thị theo máy chủ.",
+        );
+    } catch {
+      if (current === lifetime.current)
+        setNotice(
+          "Chưa xác định kết quả hủy. Đang kiểm tra lại trạng thái vé; không tự gửi lại yêu cầu.",
+        );
+    } finally {
+      if (current === lifetime.current) {
+        setState({ status: "loading" });
+        setConfirming(false);
+        setCancelling(false);
+        cancelLock.current = false;
+        setAttempt((v) => v + 1);
+      }
+    }
+  }
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt explicitly refreshes the ticket from the API.
   useEffect(() => {
     const controller = new AbortController();
@@ -64,7 +123,7 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         <Button
           variant="ghost"
           nativeButton={false}
-          render={<a href="/events" referrerPolicy="no-referrer" />}
+          render={<Link to="/events" referrerPolicy="no-referrer" />}
         >
           <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
           Danh sách sự kiện
@@ -78,6 +137,11 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
           Thông tin tham dự và mã QR dành riêng cho người giữ link vé.
         </p>
       </header>
+      {notice ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      ) : null}
       {state.status === "loading" ? (
         <Card role="status" aria-label="Đang tải vé">
           <CardHeader>
@@ -109,7 +173,13 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
           ) : null}
         </div>
       ) : ticket && status ? (
-        <Card>
+        <Card className="overflow-hidden border-primary/20 pt-0">
+          <div className="flex items-center justify-between gap-3 bg-primary px-6 py-4 text-primary-foreground">
+            <span className="text-xs font-semibold tracking-widest">
+              EDGE EVENT / ADMISSION
+            </span>
+            <RiTicketLine aria-hidden="true" className="size-5" />
+          </div>
           <CardHeader className="gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Badge
@@ -202,7 +272,14 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
               </p>
             </div>
             <div className="flex min-w-0 flex-col gap-5">
-              {status.canUseQr ? (
+              {cancelling ? (
+                <p
+                  role="status"
+                  className="rounded-2xl border bg-muted/40 p-6 text-sm"
+                >
+                  Đang hủy vé. Mã QR tạm ẩn cho đến khi kiểm tra lại trạng thái.
+                </p>
+              ) : status.canUseQr ? (
                 <TicketQrView
                   token={ticket.qrToken}
                   ticketCode={ticket.ticketCode}
@@ -217,6 +294,15 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                   </AlertDescription>
                 </Alert>
               )}
+              {ticket.status === "confirmed" ? (
+                <Button
+                  variant="outline"
+                  disabled={cancelling}
+                  onClick={() => setConfirming(true)}
+                >
+                  Hủy đăng ký
+                </Button>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -225,6 +311,32 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         Link vé và ảnh QR là thông tin bí mật; đừng chia sẻ công khai. URL vé có
         thể được lưu trong lịch sử trình duyệt, hãy giữ link ở nơi riêng tư.
       </p>
+      <AlertDialog
+        open={confirming}
+        onOpenChange={(open) => {
+          if (!cancelling) setConfirming(open);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hủy vé tham dự?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Vé {ticket?.ticketCode} sẽ mất hiệu lực và chỗ sẽ được trả lại.
+              Bạn cần đăng ký lại nếu muốn tham dự. Vé đã check-in không thể
+              hủy.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelling}>Giữ vé</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={cancelling}
+              onClick={() => void cancel()}
+            >
+              {cancelling ? "Đang hủy…" : "Xác nhận hủy vé"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

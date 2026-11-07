@@ -1,9 +1,11 @@
+import { Link, useLocation } from "react-router";
+import { WorkspaceLoading } from "@/components/workspace-loading";
 import { RiCalendarEventLine } from "@remixicon/react";
 import { EventDetailPage } from "@/features/events/event-detail-page";
 import { EventEmpty } from "@/features/events/event-feedback";
 import { EventListPage } from "@/features/events/event-list-page";
 import { RegistrationPage } from "@/features/registration/registration-page";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { parseTicketRoute } from "@/features/tickets/navigation";
 import { parseEventRoute } from "@/features/events/navigation";
 import { parseAdminRoute } from "@/features/admin/access";
@@ -23,20 +25,28 @@ const TicketPage = lazy(() =>
 const StaffPage = lazy(() => import("@/features/checkin/staff-page"));
 
 export default function App() {
-  if (/^\/staff\/check-in\/?$/.test(window.location.pathname)) {
+  useLocation();
+  if (/^\/admin\/login\/?$/.test(window.location.pathname))
+    return <LegacyLoginRedirect />;
+  if (/^\/staff(?:\/|$)/.test(window.location.pathname)) {
     return (
-      <Suspense
-        fallback={
-          <p role="status" className="p-6">
-            Đang tải trang soát vé…
-          </p>
-        }
-      >
+      <Suspense fallback={<WorkspaceLoading />}>
         <StaffPage />
       </Suspense>
     );
   }
   return <PublicApp />;
+}
+
+function LegacyLoginRedirect() {
+  useEffect(() => {
+    window.location.replace(`/login${window.location.search}`);
+  }, []);
+  return (
+    <p role="status" className="p-6">
+      Đang mở trang đăng nhập…
+    </p>
+  );
 }
 
 function PublicApp() {
@@ -46,13 +56,7 @@ function PublicApp() {
   const route = parseEventRoute(url);
   if (adminRoute) {
     return (
-      <Suspense
-        fallback={
-          <p role="status" className="p-8 text-muted-foreground">
-            Đang tải khu vực quản trị…
-          </p>
-        }
-      >
+      <Suspense fallback={<WorkspaceLoading login={adminRoute === "login"} />}>
         <AdminArea route={adminRoute} />
       </Suspense>
     );
@@ -66,9 +70,9 @@ function PublicApp() {
         Đến nội dung chính
       </a>
       <header className="border-b">
-        <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <a
-            href="/events"
+        <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
+          <Link
+            to="/events"
             aria-label="Edge Event Platform — Trang chủ"
             className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
           >
@@ -81,24 +85,24 @@ function PublicApp() {
               </span>
               <span className="text-xs text-muted-foreground">Platform</span>
             </span>
-          </a>
+          </Link>
           <nav
             aria-label="Điều hướng chính"
-            className="flex flex-wrap items-center gap-3"
+            className="flex flex-wrap items-center gap-1 sm:gap-3"
           >
-            <a
-              href="/events"
+            <Link
+              to="/events"
               aria-current={route.kind === "list" ? "page" : undefined}
-              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+              className="rounded-full bg-accent px-3 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:px-4"
             >
               Sự kiện
-            </a>
-            <a
-              href="/staff/check-in"
-              className="rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            </Link>
+            <Link
+              to="/login"
+              className="rounded-full px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary sm:px-4"
             >
-              Staff check-in
-            </a>
+              Đăng nhập
+            </Link>
           </nav>
         </div>
       </header>
@@ -119,9 +123,17 @@ function PublicApp() {
         ) : route.kind === "list" ? (
           <EventListPage page={route.page} />
         ) : route.kind === "registration" ? (
-          <RegistrationPage slug={route.slug} page={route.page} />
+          <RegistrationPage
+            key={route.slug}
+            slug={route.slug}
+            page={route.page}
+          />
         ) : route.kind === "detail" ? (
-          <EventDetailPage slug={route.slug} page={route.page} />
+          <EventDetailPage
+            key={route.slug}
+            slug={route.slug}
+            page={route.page}
+          />
         ) : (
           <div className="flex flex-col gap-6 py-10">
             <h1 className="text-3xl font-semibold">Không tìm thấy trang</h1>
@@ -136,7 +148,6 @@ function PublicApp() {
       <footer className="border-t">
         <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-6 text-xs text-muted-foreground sm:px-8">
           <p>Edge Event Platform</p>
-          <p>Khám phá. Kết nối. Trải nghiệm.</p>
         </div>
       </footer>
     </div>

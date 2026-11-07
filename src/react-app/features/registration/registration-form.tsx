@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RiErrorWarningLine, RiTicketLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -223,7 +224,7 @@ export function RegistrationForm({
         <Button
           variant="ghost"
           nativeButton={false}
-          render={<a href={backUrl} />}
+          render={<Link to={backUrl} />}
         >
           Quay lại sự kiện
         </Button>

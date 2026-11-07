@@ -1,16 +1,11 @@
 # Demo và kiểm chứng QR Ticket / Check-in
 
-## Audit trước khi triển khai
+## Phạm vi hiện có
 
-| Hạng mục                     | Đã có                                                          | Việc của Member 3                                                         |
-| ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Phát hành vé                 | Registration tạo ticket code, token và claim link              | Dùng đầu ra của Member 2                                                  |
-| Payload và bảo mật           | Token UUID v4 từ Web Crypto, D1 chỉ lưu SHA-256                | Trang vé vẽ QR từ token, hạn chế cache và referrer                        |
-| Xác thực vé                  | Ticket code và hash để claim, Staff/Admin và event để check-in | Sửa nhánh event không tồn tại, bổ sung kiểm tra ở scanner                 |
-| Check-in trùng và đồng thời  | UPDATE có điều kiện và success log trong cùng D1 batch         | Thêm guard timestamp và test hai request song song                        |
-| Audit                        | Hash, kết quả, nhân viên, vé, sự kiện và thời gian             | Giữ enum analytics, dùng UUID đầy đủ cho log mới                          |
-| QR display và mobile scanner | Frontend là màn hình kiểm tra Worker                           | Thêm trang vé và màn soát vé bằng camera hoặc nhập tay                    |
-| Phản hồi và kiểm thử         | API errors, lifecycle, hủy vé và rollback khi lỗi audit        | Bổ sung test mã sai, sai event, thiếu phiên, concurrency và logic scanner |
+Ứng dụng đã có danh sách/đăng ký sự kiện, receipt lưu link, trang vé QR/hủy vé,
+không gian Staff theo phân công và Admin Dashboard/sự kiện/nhân sự/analytics.
+[Backend design](../architecture/backend-design.md) sở hữu hợp đồng quyền và audit;
+các bước dưới đây là quy trình kiểm chứng, không phải tuyên bố đã kiểm thiết bị.
 
 ## Chạy demo local
 
@@ -21,8 +16,10 @@
    Giữ `claimUrl`, `ticketCode` và `rawToken` trong phiên demo.
 3. Mở `claimUrl` trên màn hình để hiển thị vé và QR. Mã QR chỉ chứa token,
    nên hãy giữ link và hình QR riêng tư như vé giấy.
-4. Mở `/staff/check-in` và đăng nhập bằng tài khoản Staff từ fixture.
-   Nhập `evt_cloud_2026`, mở camera và hướng vào QR trên màn hình khác.
+4. Admin vào mục **Nhân sự** của sự kiện để phân công một hoặc nhiều Staff
+   (fixture mới có sẵn hai phân công demo). Mở `/staff`, đăng nhập, chọn sự kiện
+   được giao rồi **Mở bàn soát vé**; không nhập ID sự kiện. Mở camera và hướng
+   vào QR trên màn hình khác.
    Nếu demo trên máy không có camera, nhập `rawToken` vào ô thủ công.
 5. Sau khi thấy **Check-in thành công**, chọn **Quét lại** và dùng cùng QR
    đang hiển thị, hoặc nhập lại token. API trả `409 TICKET_ALREADY_USED`.
@@ -77,9 +74,9 @@
   `200`, một `409` và audit tương ứng. Trigger thử nghiệm làm lỗi INSERT
   success log để kiểm tra rollback. D1 local kiểm tra logic và giao dịch.
   Độ trễ, tải nhiều cổng và hành vi triển khai trên D1 từ xa cần phép đo riêng.
-- Phân quyền của hệ thống hiện chỉ có Staff/Admin. Kiểm thử check-in kiểm tra
-  `401` khi thiếu phiên. Kiểm thử phân quyền hiện có dùng `403` cho Staff
-  gọi API chỉ dành cho Admin.
+- Kiểm thử phân công kiểm tra nhiều Staff/event, nhiều event/Staff, gỡ một cặp,
+  không lộ PII, thu hồi ngay trước atomic write và Admin bypass. Thiếu phiên
+  trả 401; Staff gọi API Admin hoặc check-in event không được giao trả 403.
 
 ## Kiến trúc và điểm cần nhóm xác nhận
 
@@ -92,9 +89,8 @@ Xem [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batc
 và [phân tích điện toán đám mây](../architecture/cloud-computing.md).
 
 Check-in hiện theo trạng thái `published`. Mốc giờ bắt đầu và kết thúc chưa
-tự mở hoặc đóng check-in. Staff/Admin hiện có quyền trên mọi sự kiện theo
-middleware của dự án. Nhóm cần thống nhất cửa sổ giờ và phân công nhân viên
-theo sự kiện nếu bổ sung hai chính sách này.
+tự mở hoặc đóng check-in. Staff phải có phân công hiện tại; Admin được bypass.
+Đăng ký mới đóng khi hết endTime, độc lập với chính sách giờ soát vé này.
 
 Link claim hiện là bearer link. Ai có link hoặc ảnh QR có thể sao chép token,
 và lượt quét hợp lệ đầu tiên sẽ dùng vé. Cache và referrer đã được hạn chế, còn

@@ -16,3 +16,9 @@ export function formatEventDate(timestamp: number): string {
 export function formatEventTime(timestamp: number): string {
   return timeFormat.format(timestamp);
 }
+
+export function formatEventSchedule(start: number, end: number): string {
+  const firstDay = formatEventDate(start);
+  const lastDay = formatEventDate(end);
+  return `${firstDay} · ${formatEventTime(start)} – ${firstDay === lastDay ? "" : `${lastDay} · `}${formatEventTime(end)}`;
+}

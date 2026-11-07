@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendTicketConfirmationEmail } from "../../src/worker/services/email";
+import { renderTicketEmail } from "../../src/worker/services/ticket-email";
 
 const emailParams = {
   to: "attendee@example.test",
@@ -16,6 +17,42 @@ afterEach(() => {
 });
 
 describe("sendTicketConfirmationEmail", () => {
+  it("keeps optional font requests on the application origin without ticket credentials", () => {
+    const rendered = renderTicketEmail({
+      ...emailParams,
+      claimUrl:
+        "https://viewer:password@app.example.test/ticket/EVT-A?token=private",
+    });
+    const fontUrls = [
+      ...rendered.htmlContent.matchAll(/src: url\('([^']+)'\)/g),
+    ].map((match) => new URL(match[1]));
+    expect(fontUrls).toHaveLength(2);
+    for (const fontUrl of fontUrls) {
+      expect(fontUrl.origin).toBe("https://app.example.test");
+      expect(fontUrl.username).toBe("");
+      expect(fontUrl.password).toBe("");
+      expect(fontUrl.search).toBe("");
+    }
+  });
+  it("renders the full schedule, escaped location and a plain text alternative without image or script embeds", () => {
+    const rendered = renderTicketEmail({
+      ...emailParams,
+      startTime: Date.UTC(2026, 10, 8, 16),
+      endTime: Date.UTC(2026, 10, 8, 18),
+      location: 'Hall <A> & "B"',
+    });
+    expect(rendered.htmlContent).toContain(
+      "Hall &lt;A&gt; &amp; &quot;B&quot;",
+    );
+    expect(rendered.htmlContent).toContain("23:00 08/11/2026");
+    expect(rendered.htmlContent).toContain("01:00 09/11/2026");
+    expect(rendered.htmlContent).not.toMatch(/<img|<script|<link|<iframe/);
+    expect(rendered.textContent).toContain('Hall <A> & "B"');
+    expect(rendered.textContent).toContain(emailParams.claimUrl);
+    expect(() =>
+      renderTicketEmail({ ...emailParams, claimUrl: "javascript:alert(1)" }),
+    ).toThrow("Invalid claim URL");
+  });
   it("sends a ticket through Brevo using the configured sender and API key", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ messageId: "<ticket@brevo.test>" }), {
@@ -47,6 +84,7 @@ describe("sendTicketConfirmationEmail", () => {
       to: [{ email: emailParams.to, name: emailParams.attendeeName }],
       subject: `[Vé Tham Gia] ${emailParams.eventTitle} - Mã vé: ${emailParams.ticketCode}`,
       htmlContent: expect.stringContaining(emailParams.claimUrl),
+      textContent: expect.stringContaining(emailParams.claimUrl),
     });
   });
 
@@ -64,7 +102,7 @@ describe("sendTicketConfirmationEmail", () => {
     );
     const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const email = JSON.parse(String(request.body)) as { htmlContent: string };
-    expect(email.htmlContent).toContain("08:15:00 6/11/2026");
+    expect(email.htmlContent).toContain("08:15 06/11/2026");
   });
 
   it("logs only a non-sensitive event when email delivery is simulated", async () => {

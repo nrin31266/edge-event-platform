@@ -12,6 +12,7 @@ import {
 export type EventFormValues = {
   title: string;
   slug: string;
+  imageUrl?: string;
   description: string;
   location: string;
   startTime: string;
@@ -36,6 +37,7 @@ export function toEventForm(event?: AdminEvent): EventFormValues {
   return {
     title: event?.title ?? "",
     slug: event?.slug ?? "",
+    imageUrl: event?.imageUrl ?? "",
     description: event?.description ?? "",
     location: event?.location ?? "",
     startTime: event ? toVietnamInput(event.startTime) : "",
@@ -51,6 +53,7 @@ function fieldErrors(issues: { path: string; message: string }[]): FormErrors {
     if (
       key === "title" ||
       key === "slug" ||
+      key === "imageUrl" ||
       key === "description" ||
       key === "location" ||
       key === "startTime" ||
@@ -77,7 +80,12 @@ export function createEventSubmitter(
     if (locked) return { status: "ignored" };
     const input = {
       title: values.title.trim(),
-      slug: values.slug.trim(),
+      ...(values.slug.trim() ? { slug: values.slug.trim() } : {}),
+      ...(values.imageUrl?.trim()
+        ? { imageUrl: values.imageUrl.trim() }
+        : existing?.imageUrl
+          ? { imageUrl: null }
+          : {}),
       description: values.description,
       location: values.location.trim(),
       startTime: parseVietnamInput(values.startTime),
@@ -90,6 +98,7 @@ export function createEventSubmitter(
     const validationMessages: Record<keyof EventFormValues, string> = {
       title: "Tên sự kiện cần từ 3 đến 100 ký tự.",
       slug: "Slug cần ít nhất 3 ký tự, chỉ gồm chữ thường không dấu, số và dấu gạch ngang.",
+      imageUrl: "Dùng URL ảnh HTTPS, không chứa tài khoản hoặc mật khẩu.",
       description: "Mô tả chưa hợp lệ.",
       location: "Vui lòng nhập địa điểm.",
       startTime: "Thời gian bắt đầu chưa hợp lệ.",

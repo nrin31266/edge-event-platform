@@ -91,11 +91,11 @@ export function AnalyticsReport({ data }: { data: Analytics }) {
     <div className="flex min-w-0 flex-col gap-7">
       <section
         aria-label="Chỉ số tham dự"
-        className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-3 xl:gap-4"
       >
         {metrics.map(({ label, value, note, icon: Icon }) => (
           <Card key={label} className="min-w-0 gap-4">
-            <CardHeader className="flex-row items-center justify-between gap-3">
+            <CardHeader className="flex min-h-10 flex-row items-start justify-between gap-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 {label}
               </CardTitle>

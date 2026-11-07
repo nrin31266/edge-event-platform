@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+import { loginHref } from "../login-navigation";
 import { useEffect, type ReactNode } from "react";
 import { RiArrowLeftLine, RiArrowRightLine } from "@remixicon/react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -11,7 +13,6 @@ import {
   EmptyContent,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import {
   statusLabels,
   type EventStatus,
@@ -25,18 +26,20 @@ export function AdminHeading({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-5">
-      <div className="flex min-w-0 flex-col gap-3">
-        <h1 className="break-words text-3xl font-semibold tracking-tight sm:text-4xl">
+      <div className="flex min-w-0 flex-col gap-2">
+        <h1 className="break-words text-2xl font-semibold tracking-tight">
           {title}
         </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          {description}
-        </p>
+        {description ? (
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
@@ -59,15 +62,75 @@ export function EventBadge({ status }: { status: EventStatus }) {
     </Badge>
   );
 }
-export function AdminLoading() {
+export function AdminLoading({
+  layout = "table",
+}: {
+  layout?: "table" | "dashboard" | "detail" | "cards";
+}) {
   return (
-    <div className="flex flex-col gap-5" role="status">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner aria-hidden="true" />
-        Đang tải dữ liệu…
-      </div>
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-48 w-full" />
+    <div
+      className="flex min-h-72 flex-col gap-6"
+      role="status"
+      aria-label="Đang tải dữ liệu"
+    >
+      <span className="sr-only">Đang tải dữ liệu…</span>
+      {layout === "dashboard" ? (
+        <div
+          aria-hidden="true"
+          className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4"
+        >
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="grid gap-5 rounded-xl border p-5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-16" />
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {layout === "detail" ? (
+        <div
+          aria-hidden="true"
+          className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+        >
+          <div className="grid gap-6 rounded-xl border p-6">
+            <Skeleton className="aspect-[16/9] w-full" />
+            <Skeleton className="h-7 w-4/5" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+          </div>
+          <div className="grid content-start gap-5 rounded-xl border p-6">
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </div>
+      ) : layout === "cards" ? (
+        <div aria-hidden="true" className="grid gap-5 md:grid-cols-2">
+          {[1, 2].map((n) => (
+            <div key={n} className="grid gap-5 rounded-xl border p-6">
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-11 w-full" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div aria-hidden="true" className="overflow-hidden rounded-xl border">
+          <div className="border-b bg-muted/30 p-5">
+            <Skeleton className="h-5 w-40" />
+          </div>
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="flex items-center gap-6 border-b p-5 last:border-b-0"
+            >
+              <Skeleton className="h-4 w-2/5" />
+              <Skeleton className="ml-auto h-4 w-1/5" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -98,7 +161,10 @@ export function AdminRequestError({
   retry?: () => void;
 }) {
   useEffect(() => {
-    if (error.status === 401) window.location.replace("/admin/login");
+    if (error.status === 401)
+      window.location.replace(
+        loginHref(window.location.pathname + window.location.search),
+      );
   }, [error.status]);
   const message =
     error.status === 401
@@ -129,7 +195,13 @@ export function AdminRequestError({
           variant="outline"
           nativeButton={false}
           render={
-            <a href={error.status === 401 ? "/admin/login" : "/admin/events"} />
+            <Link
+              to={
+                error.status === 401
+                  ? loginHref(window.location.pathname + window.location.search)
+                  : "/admin/events"
+              }
+            />
           }
         >
           {error.status === 401 ? "Đăng nhập lại" : "Về danh sách sự kiện"}
@@ -147,7 +219,11 @@ export function AdminPagination({
 }) {
   if (pagination.page > pagination.totalPages)
     return (
-      <Button variant="outline" nativeButton={false} render={<a href={href} />}>
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<Link to={href} />}
+      >
         Về trang đầu
       </Button>
     );
@@ -163,7 +239,7 @@ export function AdminPagination({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href={link(pagination.page - 1)} />}
+          render={<Link to={link(pagination.page - 1)} />}
         >
           <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
           Trước
@@ -183,7 +259,7 @@ export function AdminPagination({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href={link(pagination.page + 1)} />}
+          render={<Link to={link(pagination.page + 1)} />}
         >
           Sau
           <RiArrowRightLine aria-hidden="true" data-icon="inline-end" />

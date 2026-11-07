@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { analyticsSchema } from "../analytics/schema";
 import { createAdminRequest } from "../api";
+import { imageUrlSchema } from "../../../../shared/schemas/event";
 export { AdminApiError as AdminEventApiError } from "../api";
 import type {
   CreateEventInput,
@@ -26,11 +27,12 @@ const timestamp = z
   .refine((n) => Number.isFinite(new Date(n).getTime()));
 // The common fields returned by all five Admin endpoints. POST/PATCH do not
 // include the extra derived capacity fields present on GET responses.
-const eventSchema = z.object({
+export const eventSchema = z.object({
   id: z.string().min(1),
   title: z.string(),
   slug: z.string(),
   description: z.string().nullable(),
+  imageUrl: imageUrlSchema.nullable().optional(),
   location: z.string(),
   startTime: timestamp,
   endTime: timestamp,
@@ -41,7 +43,7 @@ const eventSchema = z.object({
   createdAt: timestamp,
   updatedAt: timestamp,
 });
-const paginationSchema = z.object({
+export const paginationSchema = z.object({
   page: z.number().int().positive(),
   limit: z.number().int().positive(),
   total: z.number().int().nonnegative(),
@@ -82,9 +84,10 @@ export function createAdminEventsApi(
       status: EventStatus | "all",
       signal?: AbortSignal,
       limit = 10,
+      query = "",
     ) =>
       request(
-        `/api/admin/events?page=${page}&limit=${limit}&status=${status}`,
+        `/api/admin/events?page=${page}&limit=${limit}&status=${status}${query ? `&q=${encodeURIComponent(query)}` : ""}`,
         listSchema,
         { signal },
       ),
@@ -102,9 +105,15 @@ export function createAdminEventsApi(
         method: "PATCH",
         body: JSON.stringify(data),
       }),
-    registrations: (id: string, page: number, signal?: AbortSignal) =>
+    registrations: (
+      id: string,
+      page: number,
+      signal?: AbortSignal,
+      query = "",
+      status = "all",
+    ) =>
       request(
-        `${path(id)}/registrations?page=${page}&limit=20`,
+        `${path(id)}/registrations?page=${page}&limit=20${query ? `&q=${encodeURIComponent(query)}` : ""}${status !== "all" ? `&status=${encodeURIComponent(status)}` : ""}`,
         registrationListSchema,
         { signal },
       ),

@@ -37,7 +37,7 @@ async function registrationUnavailableResponse(
   }
 
   const event = eventRow[0];
-  if (event.status !== "published") {
+  if (event.status !== "published" || event.endTime <= Date.now()) {
     return apiError(
       c,
       400,
@@ -72,6 +72,7 @@ registrationRoutes.post("/:id/register", async (c) => {
             SELECT 1 FROM events
             WHERE id = ?
               AND status = 'published'
+              AND end_time > ?
               AND current_registrations < max_capacity
           )`,
       ).bind(
@@ -85,6 +86,7 @@ registrationRoutes.post("/:id/register", async (c) => {
         now,
         now,
         eventId,
+        now,
       ),
       c.env.DB.prepare(
         `UPDATE events
@@ -123,7 +125,12 @@ registrationRoutes.post("/:id/register", async (c) => {
   }
 
   const eventInfo = await db
-    .select({ title: events.title, startTime: events.startTime })
+    .select({
+      title: events.title,
+      startTime: events.startTime,
+      endTime: events.endTime,
+      location: events.location,
+    })
     .from(events)
     .where(eq(events.id, eventId))
     .limit(1);
@@ -140,6 +147,8 @@ registrationRoutes.post("/:id/register", async (c) => {
       ticketCode,
       claimUrl,
       startTime,
+      endTime: eventInfo[0]?.endTime,
+      location: eventInfo[0]?.location,
     },
     c.env.BREVO_API_KEY,
     c.env.BREVO_FROM_EMAIL,

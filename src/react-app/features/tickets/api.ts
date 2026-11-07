@@ -77,3 +77,28 @@ export async function fetchTicket(
     throw new TicketApiError("API_ERROR");
   }
 }
+
+export async function cancelTicket(ticket: TicketClaimData): Promise<void> {
+  const response = await fetch(
+    `/api/events/${encodeURIComponent(ticket.event.id)}/cancel-registration`,
+    {
+      method: "POST",
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "manual",
+      referrerPolicy: "no-referrer",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        attendeeEmail: ticket.attendeeEmail,
+        ticketCode: ticket.ticketCode,
+      }),
+    },
+  );
+  if (response.status !== 204)
+    throw new Error(
+      "Chưa thể xác nhận hủy vé. Hãy kiểm tra trạng thái mới nhất.",
+    );
+}

@@ -84,7 +84,6 @@ describe("OpenAPI documentation", () => {
     expect(spec.components.schemas.CreateEventInput.required).toEqual(
       expect.arrayContaining([
         "title",
-        "slug",
         "location",
         "startTime",
         "endTime",

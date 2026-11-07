@@ -13,11 +13,20 @@ import {
 import { createStaffSchema } from "../../shared/schemas/auth";
 import { parsePagination } from "../utils/pagination";
 import type { AppEnv } from "../types";
+import {
+  generateEventSlug,
+  literalSearch,
+  searchQuerySchema,
+} from "../utils/event-query";
+import { assignmentRoutes } from "./assignments";
+import { dashboardRoutes } from "./dashboard";
 
 export const adminRoutes = new Hono<AppEnv>();
 
 // Toàn bộ router này yêu cầu phiên đăng nhập với role = 'admin'
 adminRoutes.use("*", authMiddleware, requireRole(["admin"]));
+adminRoutes.route("/", assignmentRoutes);
+adminRoutes.route("/", dashboardRoutes);
 
 // ==========================================
 // 1. [ADMIN] GET /api/admin/events - Danh sách tất cả sự kiện (hỗ trợ lọc status & phân trang)
@@ -57,32 +66,37 @@ adminRoutes.get("/events", async (c) => {
   const statusFilter = isSpecificStatus(statusParam)
     ? eq(events.status, statusParam)
     : undefined;
+  const query = searchQuerySchema.safeParse(c.req.query("q"));
+  if (
+    (!isSpecificStatus(statusParam) && statusParam !== "all") ||
+    !query.success
+  ) {
+    return apiError(c, 400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
+  }
+  const filter = and(
+    statusFilter,
+    literalSearch(query.data, [events.title, events.location]),
+  );
 
   // Đếm tổng số sự kiện thỏa mãn điều kiện
   const totalQuery = db.select({ total: count() }).from(events);
-  const totalResult = statusFilter
-    ? await totalQuery.where(statusFilter)
-    : await totalQuery;
+  const totalResult = await totalQuery.where(filter);
   const total = totalResult[0]?.total ?? 0;
 
   // Lấy danh sách sự kiện
   const listQuery = db.select().from(events);
-  const eventList = statusFilter
-    ? await listQuery
-        .where(statusFilter)
-        .orderBy(desc(events.createdAt))
-        .limit(limit)
-        .offset(offset)
-    : await listQuery
-        .orderBy(desc(events.createdAt))
-        .limit(limit)
-        .offset(offset);
+  const eventList = await listQuery
+    .where(filter)
+    .orderBy(desc(events.createdAt))
+    .limit(limit)
+    .offset(offset);
 
   const formattedEvents = eventList.map((e) => ({
     id: e.id,
     title: e.title,
     slug: e.slug,
     description: e.description,
+    imageUrl: e.imageUrl,
     location: e.location,
     startTime: e.startTime,
     endTime: e.endTime,
@@ -117,43 +131,49 @@ adminRoutes.post("/events", async (c) => {
   const now = Date.now();
   const eventId = `evt_${crypto.randomUUID().slice(0, 8)}`;
 
-  try {
-    await db.insert(events).values({
-      id: eventId,
-      title: data.title,
-      slug: data.slug,
-      description: data.description,
-      location: data.location,
-      startTime: data.startTime,
-      endTime: data.endTime,
-      maxCapacity: data.maxCapacity,
-      currentRegistrations: 0,
-      status: "draft",
-      createdBy: adminUser.id,
-      createdAt: now,
-      updatedAt: now,
-    });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const slug = data.slug ?? generateEventSlug(data.title);
+    try {
+      await db.insert(events).values({
+        id: eventId,
+        title: data.title,
+        slug,
+        description: data.description,
+        imageUrl: data.imageUrl,
+        location: data.location,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        maxCapacity: data.maxCapacity,
+        currentRegistrations: 0,
+        status: "draft",
+        createdBy: adminUser.id,
+        createdAt: now,
+        updatedAt: now,
+      });
 
-    const newEvent = await db
-      .select()
-      .from(events)
-      .where(eq(events.id, eventId))
-      .limit(1);
+      const newEvent = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId))
+        .limit(1);
 
-    return c.json(newEvent[0], 201);
-  } catch (err: unknown) {
-    const errorMsg = databaseErrorMessage(err);
-    if (errorMsg.includes("UNIQUE constraint failed: events.slug")) {
-      return apiError(
-        c,
-        409,
-        "CONFLICT",
-        `Slug '${data.slug}' đã tồn tại, vui lòng chọn slug khác`,
-      );
+      return c.json(newEvent[0], 201);
+    } catch (err: unknown) {
+      const errorMsg = databaseErrorMessage(err);
+      if (errorMsg.includes("UNIQUE constraint failed: events.slug")) {
+        if (!data.slug && attempt < 2) continue;
+        return apiError(
+          c,
+          409,
+          "CONFLICT",
+          "Đường dẫn sự kiện đã tồn tại, vui lòng thử lại",
+        );
+      }
+      console.error(JSON.stringify({ event: "admin_event_create_failed" }));
+      return apiError(c, 500, "INTERNAL_ERROR", "Lỗi hệ thống khi tạo sự kiện");
     }
-    console.error(JSON.stringify({ event: "admin_event_create_failed" }));
-    return apiError(c, 500, "INTERNAL_ERROR", "Lỗi hệ thống khi tạo sự kiện");
   }
+  return apiError(c, 500, "INTERNAL_ERROR", "Không thể tạo sự kiện");
 });
 
 // ==========================================
@@ -309,11 +329,29 @@ adminRoutes.get("/events/:id/registrations", async (c) => {
   }
   const { page, limit, offset } = pagination;
 
+  const query = searchQuerySchema.safeParse(c.req.query("q"));
+  const status = c.req.query("status") ?? "all";
+  if (
+    !query.success ||
+    !["all", "confirmed", "checked_in", "cancelled"].includes(status)
+  ) {
+    return apiError(c, 400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
+  }
+  const filter = and(
+    eq(registrations.eventId, eventId),
+    status === "all" ? undefined : sql`${registrations.status} = ${status}`,
+    literalSearch(query.data, [
+      registrations.attendeeName,
+      registrations.attendeeEmail,
+      registrations.ticketCode,
+    ]),
+  );
+
   // Đếm tổng số đăng ký
   const totalResult = await db
     .select({ total: count() })
     .from(registrations)
-    .where(eq(registrations.eventId, eventId));
+    .where(filter);
   const total = totalResult[0]?.total ?? 0;
 
   const list = await db
@@ -328,7 +366,7 @@ adminRoutes.get("/events/:id/registrations", async (c) => {
       createdAt: registrations.createdAt,
     })
     .from(registrations)
-    .where(eq(registrations.eventId, eventId))
+    .where(filter)
     .orderBy(desc(registrations.createdAt))
     .limit(limit)
     .offset(offset);

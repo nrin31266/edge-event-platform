@@ -8,6 +8,7 @@ export type AdminRoute =
   | "analytics"
   | "staff";
 export function parseAdminRoute(url: URL): AdminRoute | null {
+  if (/^\/login\/?$/.test(url.pathname)) return "login";
   if (/^\/admin\/login\/?$/.test(url.pathname)) return "login";
   if (/^\/admin\/?$/.test(url.pathname)) return "dashboard";
   if (/^\/admin\/analytics\/?$/.test(url.pathname)) return "analytics";

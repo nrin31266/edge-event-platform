@@ -11,7 +11,7 @@ Worker/D1 integration tests cover authentication, event visibility and paginatio
 registration atomicity, ticket claims, check-in, and cancellation. They run through
 `pnpm check` in GitHub Actions. Playwright E2E testing remains planned.
 
-Unit tests cover registration input normalization, confirmation-email safety, and
+Unit tests cover registration input normalization, HTML/plain-text confirmation-email safety, and
 event browsing API response validation, URL parsing, and Vietnam date formatting.
 React DOM tests run with `pnpm test:react` in Happy DOM, separately from the
 Workers/D1 runtime. They mount the real Staff page and scanner with deferred
@@ -296,7 +296,7 @@ integration tests retain the existing Workers test runner.
 
 For Chrome smoke testing, use the matching local origin from
 [development setup](../development/setup.md). Open `/admin` while signed out and
-confirm it reaches `/admin/login` without dashboard content. Try blank fields,
+confirm it reaches `/login` without dashboard content. Try blank fields,
 invalid email, a short password and wrong credentials, toggle password visibility,
 then sign in with an existing Admin. Check the displayed identity, F5, direct
 navigation, Back/Forward, opening login while authenticated and logout followed
@@ -335,7 +335,7 @@ laptop login. Do not recreate an Admin or reset/seed D1 for this smoke test.
 Use the existing local Admin account and D1 data. This frontend is read-only: do
 not seed/reset the developer database or create scan logs just to populate charts.
 Run `pnpm dev --host localhost --port 5173 --strictPort` and sign in at
-`http://localhost:5173/admin/login` using the already configured local origin.
+`http://localhost:5173/login` using the already configured local origin.
 
 1. Open **Thống kê tham dự** in the sidebar (`/admin/analytics`), choose an event,
    then **Xem thống kê**. Also follow the analytics link in Admin event detail.
@@ -354,7 +354,7 @@ Run `pnpm dev --host localhost --port 5173 --strictPort` and sign in at
 5. Use **Làm mới dữ liệu**, F5, direct URLs, and Back/Forward. Selection and selector
    page survive in the query string. Use pagination if there are more than 50
    events; the selected event remains selected even on another selector page.
-6. Throttle Network to check loading (stale KPIs are hidden); block the analytics
+6. Throttle Network: same-query refresh retains KPIs and marks the button busy; changing the event shows a regional skeleton; block the analytics
    request/use Offline to check error and **Thử lại**. Sign out, then visit the
    report URL in an incognito tab: login redirect and no report. Staff is denied.
    Expired API cookies follow the existing 401 login flow; 403 shows denial.
@@ -385,7 +385,7 @@ local D1 and Admin account. Do not reset/seed, bootstrap another Admin or change
 secrets. These manual steps intentionally create one local Staff account; the
 automated tests create accounts only in the ephemeral test database.
 
-1. Sign in at `http://localhost:5173/admin/login`, then open **Quản lý nhân viên**
+1. Sign in at `http://localhost:5173/login`, then open **Quản lý nhân viên**
    (`/admin/staff`). Compare names, emails, Staff roles and UTC+7 dates against
    GET `/api/admin/staff` in Network. The API has no pagination. Check the empty
    state with isolated automated fixtures rather than deleting local accounts.
@@ -416,7 +416,7 @@ automated tests create accounts only in the ephemeral test database.
    sidebar entry. Native document navigation intentionally discards unsaved Staff
    input; there is no credential draft persistence.
 8. Smoke existing Admin login/logout, Event Management, Analytics and public
-   browsing/registration/tickets. Staff Scanner source/behavior is unchanged.
+   browsing/registration/tickets and assigned-event selection/scanner.
 
 `test/react/admin-staff.test.tsx` mounts the real Admin area, auth client and Staff
 form/list with only HTTP responses controlled. It covers field validation/focus,
@@ -441,15 +441,15 @@ this smoke test; never close another contributor's event.
    pagination, empty/out-of-range pages, detail links and edit links. Open direct
    detail/edit/registrations URLs, F5, then Back/Forward. Check 375px, tablet and
    desktop widths, sidebar, table scrolling, keyboard focus and field labels.
-2. Create a draft with a unique slug. Verify required fields, malformed slug,
+2. Create a draft without a slug field; confirm the backend supplies a stable link. Verify required fields, invalid HTTPS cover URLs,
    non-integer/zero capacity and an end time before start. Set a known Vietnam
    date/time and verify it in the detail and edit views, including on a device
    using another timezone. Double-click/press Enter while throttled: one POST.
 3. Edit the title/location, save, and reload. In DevTools, verify PATCH contains
    only changed supported fields. Create should be `201`, update `200`, with no
-   client-supplied creator, ID, registration counter or image field. Saving an
+   client-supplied creator, ID or registration counter. Optional imageUrl can be cleared with null. Saving an
    unchanged form should issue no PATCH. Reload must never automatically resubmit.
-4. Test duplicate slug on your test event. Expect conflict with input retained.
+4. Test invalid cover input and failed saves with input retained. Legacy explicit-slug conflicts are covered by isolated integration tests.
    Existing terminal events may update ordinary details but cannot reopen.
    Capacity below active registrations is rejected. Use isolated integration
    tests for concurrent/terminal mutations instead of altering shared local data.
@@ -498,6 +498,46 @@ OpenAPI regression tests require JSON schemas for request bodies and every JSON
 success/error response, generated request constraints, native auth errors, and the
 correct session cookie name for HTTP/HTTPS auth environments.
 
+## Event workspace regression and smoke
+
+`workspace-contracts` verifies optional/generated/legacy slugs, image removal and
+invalid schemes, many-to-many assignments, literal LIKE filters and pagination,
+Dashboard totals across more than a page without join multiplication, end-time
+registration denial, and assignment revocation just before the real D1 check-in
+batch. Existing lifecycle tests retain concurrency and audit rollback coverage.
+`workspace-ui` mounts Dashboard, assignments, terminal-name confirmation, lost
+check-in responses and ticket cancellation; Staff lifecycle tests retain expiry
+and late-request ownership. Admin revalidation tests retain dirty/pending form
+ownership through temporary session errors.
+
+For a complete local smoke, use temporary D1 persistence and test-only auth vars
+with an empty BREVO_API_KEY. Never reset a contributor DB or send live email for
+UI evidence. Apply old migrations, seed synthetic events, apply the additive
+migration and compare old IDs/slugs/counters before proceeding.
+
+1. Admin creates a draft without entering slug, checks cover fallback, adds two
+   Staff independently, removes/re-adds one and publishes. Reload detail and verify
+   name, both dates/location, tabs and client navigation. Verify that internal navigation makes no document request.
+2. Attendee finds the event by name/location/time filter, registers and saves or
+   opens the private link. Claim loads QR locally. Create a separate ticket for
+   cancellation; confirm, reload and verify the QR disappears.
+3. Staff logs in, chooses the assigned event and scans the opaque token manually.
+   Verify success, duplicate, camera-denied recovery, and an unassigned event
+   denial. Revoking one Staff must leave the other operational. No screenshot or
+   report may include usable ticket URLs, cookies or tokens.
+4. Admin checks Dashboard and analytics against authoritative API counts,
+   registration filters/reset and successful-load timestamps. Verify mobile menu,
+   direct URLs, F5, Back/Forward, Tab/Escape/focus, desktop/768px/390px, and 200% zoom.
+5. Inspect loading, empty, 404 and retry states. Controlled integration/DOM tests
+   own 401/403/5xx/offline and concurrent-write cases; a smoke result must say which
+   were exercised in a real browser. Physical camera, email-client/provider,
+   hosted performance and staging require separate evidence.
+
+The email renderer can be previewed locally with synthetic data. Browser rendering
+checks layout at mobile/desktop widths; it does not prove Outlook/Gmail rendering
+or provider delivery. Keep template safety tests (escaping, full UTC+7 schedule,
+plain text and unsafe URL rejection) separate from the visual review.
+
 ## Cloud Evaluation (planned)
 
 Extend evaluation as the corresponding cloud features are implemented:
@@ -521,8 +561,7 @@ Admin creates event → attendee registers → QR ticket generated
 → analytics reflects attendance
 ```
 
-The backend is available; the corresponding product UI and automated browser flow
-remain planned. Include negative authorization,
+The product UI is available; a committed automated browser suite remains planned. Include negative authorization,
 invalid tickets, mobile interactions, and accessibility for implemented workflows.
 Keep test data isolated from remote/production resources.
 

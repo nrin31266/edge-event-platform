@@ -269,13 +269,22 @@ The public frontend supports event browsing and attendee registration. Use the
 event detail action to open `/events/:slug/register`; it requires no attendee
 account. After registration, open the QR ticket or save the private link for
 `/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
-Staff/Admin can sign in and scan tickets at `/staff/check-in`; see
+Staff/Admin sign in at `/staff`, choose an assigned published event and open its
+check-in desk. `/staff/check-in` remains a picker entry. An event can have many
+Staff, and one Staff can be assigned to many events. Existing Staff accounts need
+Admin assignment before scanning; apply migration 0003 before using this UI. The
+local seed grants only its fixture events. Never reset an existing DB for this
+upgrade. See
 [the QR check-in demo](qr-checkin-demo.md).
 
-Open `/admin/login` for the internal login form. `/admin` requires an Admin
+Open `/login` for the shared internal login form: Admin opens Dashboard and Staff
+opens assigned events. Authorized internal destinations survive login; old
+`/admin/login` links redirect here. There is no separate Staff login form. `/admin` requires an Admin
 session; Staff sees an access-denied screen and may sign out to switch accounts.
-The shell provides event management, attendance analytics, public-event navigation
-and logout. `/admin/analytics` selects an event; the event detail page also links
+The shell provides the aggregate Dashboard, event management with assignment tabs,
+attendance analytics, public-event navigation
+and logout through the footer account menu. Internal links retain the shell; regional
+skeletons cover new queries and refresh indicators retain current data. `/admin/analytics` selects an event; the event detail page also links
 directly to its report. See the [analytics smoke procedure](../testing/strategy.md#attendance-analytics-smoke-procedure)
 for local verification using existing data without seeding/resetting D1.
 `/api/docs` remains available for backend
@@ -283,7 +292,7 @@ flows. Frontend auth uses the browser-managed HttpOnly session cookie, not the
 Swagger bearer credential.
 
 Use `pnpm dev --host localhost --port 5173 --strictPort`, then open
-`http://localhost:5173/admin/login`, matching the checked-in `BETTER_AUTH_URL`.
+`http://localhost:5173/login`, matching the checked-in `BETTER_AUTH_URL`.
 A different port, `127.0.0.1`, or LAN IP is a different origin and can fail Better
 Auth's origin checks unless explicitly allowed below. Use an existing local account. If no Admin exists, follow
 the separately authorized bootstrap procedure below (the endpoint also works
@@ -306,9 +315,9 @@ For the current laptop IP, start (or restart the existing server with):
 pnpm dev --host 0.0.0.0 --port 5173 --strictPort
 ```
 
-On the same trusted Wi-Fi, open `http://192.168.1.13:5173/admin/login` on iPhone.
+On the same trusted Wi-Fi, open `http://192.168.1.13:5173/login` on iPhone.
 Use the existing Admin, then check `/admin`, F5, analytics, logout and Back.
-Laptop login at `http://localhost:5173/admin/login` continues to work. The auth
+Laptop login at `http://localhost:5173/login` continues to work. The auth
 client stays same-origin at `/api/auth`, with `credentials: include`; it must not
 point the phone at `localhost`. Cookies are host-only, HttpOnly and SameSite=Lax;
 the existing HTTP baseURL produces non-Secure cookies locally, while an HTTPS

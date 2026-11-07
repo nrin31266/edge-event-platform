@@ -217,8 +217,8 @@ export function StaffForm({
             {pending ? "Đang tạo…" : "Tạo tài khoản Staff"}
           </Button>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Tài khoản mới có vai trò Staff, được phép soát vé và không có quyền
-            quản trị.
+            Tài khoản mới có vai trò Staff. Phân công họ trong mục Nhân sự của
+            từng sự kiện để cấp quyền soát vé.
           </p>
         </form>
       </CardContent>
