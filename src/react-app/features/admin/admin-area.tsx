@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -17,11 +17,12 @@ const AnalyticsPage = lazy(() =>
     default: module.AnalyticsPage,
   })),
 );
+import { AdminMutationAccess } from "./mutation-access";
 
-function SessionLoading() {
+function SessionLoading({ retained = false }: { retained?: boolean }) {
   return (
     <main
-      id="main-content"
+      id={retained ? undefined : "main-content"}
       className="flex min-h-svh items-center justify-center gap-3 px-5"
       role="status"
     >
@@ -38,6 +39,15 @@ export function AdminArea({ route }: { route: AdminRoute }) {
   const [, tick] = useState(0);
   const expiresAt = sessionExpiresAt(query.data);
   const access = getAdminAccess(query);
+  const blocked = restoring || access.kind !== "admin";
+  const canMutate = useCallback(
+    () =>
+      !blocked &&
+      expiresAt !== null &&
+      expiresAt > Date.now() &&
+      document.visibilityState !== "hidden",
+    [blocked, expiresAt],
+  );
   const redirect =
     access.kind === "admin" && route === "login"
       ? "/admin"
@@ -70,37 +80,93 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     return () => window.clearTimeout(timer);
   }, [expiresAt, refetch]);
   useEffect(() => {
-    // Hide protected content before a back/forward-cache snapshot is taken.
-    const hide = () => flushSync(() => setRestoring(true));
+    // Close the gate synchronously, before a snapshot or another DOM event.
+    // A cancelled/older refresh must not release a newer visibility/BFCache lock.
+    let revision = 0;
+    const hide = () => {
+      revision++;
+      flushSync(() => setRestoring(true));
+    };
+    const revalidate = () => {
+      hide();
+      const request = revision;
+      const finish = () => {
+        if (request === revision) setRestoring(false);
+      };
+      void refetch().then(finish, finish);
+    };
     const show = (event: PageTransitionEvent) => {
-      if (event.persisted) void refetch().finally(() => setRestoring(false));
+      if (event.persisted) revalidate();
+    };
+    const visibility = () => {
+      if (document.visibilityState === "hidden") hide();
+      else if (document.visibilityState === "visible") revalidate();
     };
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", show);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
+      revision++;
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", show);
+      document.removeEventListener("visibilitychange", visibility);
     };
   }, [refetch]);
 
-  if (restoring || access.kind === "loading" || redirect)
-    return <SessionLoading />;
-  if (access.kind === "admin")
+  if (
+    (access.kind === "admin" || access.kind === "revalidating") &&
+    route !== "login"
+  )
     return (
-      <DashboardShell
-        user={access.user}
-        section={
-          route === "events" || route === "analytics" ? route : "dashboard"
-        }
-      >
-        {route === "events" ? <EventManagement /> : null}
-        {route === "analytics" ? (
-          <Suspense fallback={<AdminLoading />}>
-            <AnalyticsPage />
-          </Suspense>
-        ) : null}
-      </DashboardShell>
+      <>
+        {blocked ? <SessionLoading retained /> : null}
+        <div
+          hidden={blocked}
+          inert={blocked}
+          aria-hidden={blocked || undefined}
+          onClickCapture={(event) => {
+            if (!canMutate()) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+          onSubmitCapture={(event) => {
+            if (!canMutate()) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+        >
+          {/* Same Admin: preserve the React owner, including pending saves.
+              Different Admin: discard all private state before showing it. */}
+          <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
+            <DashboardShell
+              user={access.user}
+              blocked={blocked}
+              section={
+                route === "events" || route === "analytics"
+                  ? route
+                  : "dashboard"
+              }
+            >
+              {route === "events" ? <EventManagement /> : null}
+              {route === "analytics" ? (
+                <Suspense fallback={<AdminLoading />}>
+                  <AnalyticsPage />
+                </Suspense>
+              ) : null}
+            </DashboardShell>
+          </AdminMutationAccess.Provider>
+        </div>
+      </>
     );
+  if (
+    restoring ||
+    access.kind === "loading" ||
+    access.kind === "revalidating" ||
+    redirect
+  )
+    return <SessionLoading />;
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <a

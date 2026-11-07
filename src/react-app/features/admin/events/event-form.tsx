@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { RiCheckLine, RiSaveLine } from "@remixicon/react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ import {
 } from "./form-model";
 import { adminEventHref } from "./navigation";
 import { AdminRequestError } from "./event-ui";
+import { AdminMutationAccess } from "../mutation-access";
 
 type FormState = SaveResult | { status: "idle" | "submitting" };
 const labels = {
@@ -44,15 +45,39 @@ const labels = {
 } as const;
 
 export function AdminEventForm({ event }: { event?: AdminEvent }) {
-  const [values, setValues] = useState(() => toEventForm(event));
+  const canMutate = useContext(AdminMutationAccess);
+  const [initialValues] = useState(() => toEventForm(event));
+  const [values, setValues] = useState(initialValues);
   const [submit] = useState(() => createEventSubmitter(adminEventsApi, event));
   const [state, setState] = useState<FormState>({ status: "idle" });
   const form = useRef<HTMLFormElement>(null);
   const pending = state.status === "submitting";
+  const disabled = pending || !canMutate();
+  const mounted = useRef(true);
+  const dirty =
+    state.status !== "success" &&
+    Object.entries(values).some(
+      ([key, value]) => value !== initialValues[key as keyof EventFormValues],
+    );
   const errors =
     state.status === "invalid" || state.status === "error" ? state.fields : {};
   const terminal =
     event?.status === "completed" || event?.status === "cancelled";
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   useEffect(() => {
     if (state.status === "invalid" || state.status === "error")
       form.current
@@ -67,14 +92,14 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || !canMutate()) return;
     setState({ status: "submitting" });
     const result = await submit(values);
-    if (result.status !== "ignored") setState(result);
+    if (mounted.current && result.status !== "ignored") setState(result);
   }
   function input(key: keyof typeof labels, type = "text") {
     return (
-      <Field data-invalid={!!errors[key]} data-disabled={pending} key={key}>
+      <Field data-invalid={!!errors[key]} data-disabled={disabled} key={key}>
         <FieldLabel htmlFor={`event-${key}`}>
           {labels[key]} <span aria-hidden="true">*</span>
         </FieldLabel>
@@ -84,7 +109,7 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
           type={type}
           value={values[key]}
           required
-          disabled={pending}
+          disabled={disabled}
           aria-invalid={!!errors[key]}
           aria-describedby={`event-${key}-help${errors[key] ? ` event-${key}-error` : ""}`}
           min={
@@ -202,7 +227,7 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
                 name="description"
                 rows={6}
                 value={values.description}
-                disabled={pending}
+                disabled={disabled}
                 onChange={(e) => set("description", e.target.value)}
                 aria-invalid={!!errors.description}
                 aria-describedby={
@@ -235,14 +260,14 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
             {event ? (
               <Field
                 data-invalid={!!errors.status}
-                data-disabled={pending || terminal}
+                data-disabled={disabled || terminal}
               >
                 <FieldLabel htmlFor="event-status">Trạng thái</FieldLabel>
                 <NativeSelect
                   id="event-status"
                   name="status"
                   value={values.status}
-                  disabled={pending || terminal}
+                  disabled={disabled || terminal}
                   aria-invalid={!!errors.status}
                   aria-describedby="event-status-help"
                   onChange={(e) => set("status", e.target.value)}
@@ -286,7 +311,7 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={pending}>
+        <Button type="submit" size="lg" disabled={disabled}>
           {pending ? (
             <Spinner aria-hidden="true" data-icon="inline-start" />
           ) : (
