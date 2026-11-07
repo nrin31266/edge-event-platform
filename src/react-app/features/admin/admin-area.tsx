@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -10,6 +10,13 @@ import { authClient } from "./auth-client";
 import { DashboardShell } from "./dashboard-shell";
 import { LoginPage } from "./login-page";
 import { LogoutButton } from "./logout-button";
+import { AdminLoading } from "./events/event-ui";
+
+const AnalyticsPage = lazy(() =>
+  import("./analytics/analytics-page").then((module) => ({
+    default: module.AnalyticsPage,
+  })),
+);
 
 function SessionLoading() {
   return (
@@ -44,7 +51,9 @@ export function AdminArea({ route }: { route: AdminRoute }) {
         ? "Đăng nhập quản trị | Edge Event"
         : route === "events"
           ? "Quản lý sự kiện | Edge Event"
-          : "Dashboard | Edge Event";
+          : route === "analytics"
+            ? "Thống kê tham dự | Edge Event"
+            : "Dashboard | Edge Event";
   }, [route]);
   useEffect(() => {
     if (redirect && !restoring) window.location.replace(redirect);
@@ -80,9 +89,16 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     return (
       <DashboardShell
         user={access.user}
-        section={route === "events" ? "events" : "dashboard"}
+        section={
+          route === "events" || route === "analytics" ? route : "dashboard"
+        }
       >
         {route === "events" ? <EventManagement /> : null}
+        {route === "analytics" ? (
+          <Suspense fallback={<AdminLoading />}>
+            <AnalyticsPage />
+          </Suspense>
+        ) : null}
       </DashboardShell>
     );
   return (

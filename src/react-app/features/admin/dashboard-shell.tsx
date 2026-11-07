@@ -3,6 +3,7 @@ import {
   RiExternalLinkLine,
   RiLayoutGridLine,
   RiShieldCheckLine,
+  RiBarChart2Line,
 } from "@remixicon/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ export function DashboardShell({
   children,
 }: {
   user: AdminUser;
-  section?: "dashboard" | "events";
+  section?: "dashboard" | "events" | "analytics";
   children?: ReactNode;
 }) {
   return (
@@ -95,6 +96,18 @@ export function DashboardShell({
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
+                    <SidebarMenuButton
+                      render={<a href="/admin/analytics" />}
+                      isActive={section === "analytics"}
+                      aria-current={
+                        section === "analytics" ? "page" : undefined
+                      }
+                    >
+                      <RiBarChart2Line aria-hidden="true" />
+                      <span>Thống kê tham dự</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
                     <SidebarMenuButton render={<a href="/events" />}>
                       <RiExternalLinkLine aria-hidden="true" />
                       <span>Sự kiện công khai</span>
@@ -123,7 +136,11 @@ export function DashboardShell({
             <SidebarTrigger aria-label="Mở hoặc đóng menu quản trị" />
             <Separator orientation="vertical" className="h-5" />
             <span className="text-sm font-medium">
-              {section === "events" ? "Quản lý sự kiện" : "Dashboard"}
+              {section === "events"
+                ? "Quản lý sự kiện"
+                : section === "analytics"
+                  ? "Thống kê tham dự"
+                  : "Dashboard"}
             </span>
           </div>
           <LogoutButton />
@@ -153,8 +170,8 @@ export function DashboardShell({
                   <EmptyTitle>Không gian quản trị đã sẵn sàng</EmptyTitle>
                   <EmptyDescription>
                     Tạo bản nháp, cập nhật lịch và xem danh sách người đăng ký
-                    trong phần quản lý sự kiện. Phân tích tham dự sẽ được bổ
-                    sung sau.
+                    trong phần quản lý sự kiện. Xem đăng ký, check-in và kết quả
+                    quét vé trong phần thống kê tham dự.
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>

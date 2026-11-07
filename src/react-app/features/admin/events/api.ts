@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { analyticsSchema } from "../analytics/schema";
 import { API_ERROR_CODES } from "../../../../shared/types/api";
 import type {
   CreateEventInput,
@@ -152,6 +153,8 @@ export function createAdminEventsApi(
       ),
     get: (id: string, signal?: AbortSignal) =>
       request(path(id), eventSchema, { signal }),
+    analytics: (id: string, signal?: AbortSignal) =>
+      request(`${path(id)}/analytics`, analyticsSchema, { signal }),
     create: (data: CreateEventInput) =>
       request("/api/admin/events", eventSchema, {
         method: "POST",

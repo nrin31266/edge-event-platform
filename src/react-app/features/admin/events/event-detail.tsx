@@ -19,6 +19,7 @@ import {
 import { useAdminRequest } from "./use-admin-request";
 import { adminEventHref } from "./navigation";
 import { AdminEventForm } from "./event-form";
+import { analyticsHref } from "../analytics/navigation";
 
 export function AdminEventDetail({
   id,
@@ -82,6 +83,13 @@ export function AdminEventDetail({
       >
         {!edit ? (
           <>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={analyticsHref(id)} />}
+            >
+              Thống kê tham dự
+            </Button>
             <Button
               variant="outline"
               nativeButton={false}

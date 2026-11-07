@@ -17,6 +17,11 @@ React DOM tests run with `pnpm test:react` in Happy DOM, separately from the
 Workers/D1 runtime. They mount the real Staff page and scanner with deferred
 HTTP responses to verify that an unmounted scanner cannot expire a later login,
 while an active scanner still handles `401`. These tests also run in `pnpm check`.
+Analytics DOM tests use the real client, schema and charts with controlled HTTP
+responses and a measured chart container (Happy DOM has no layout engine). They
+cover percentages/zeroes, Vietnam labels, accessible tables, selection/pagination,
+loading/refresh, empty states, network retry and API 401/403. Visual responsiveness
+still requires the Chrome smoke procedure below.
 The Node tooling test checks the local D1 reset helper using temporary directories.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
@@ -221,6 +226,77 @@ sign-in request to verify repeated clicks/Enter create one POST. Check mobile
 menu/keyboard focus at 375px and desktop layout. Confirm `/events`, registration
 and saved ticket URLs still work. Do not seed/bootstrap/reset a contributor's DB
 to perform this smoke test; unavailable local credentials remain a manual gap.
+
+## Admin login over LAN regression
+
+`test/runtime/admin-auth-lan.test.ts` bundles the real Worker with Vite's DEV flag
+set to true/false in separate development and production fixtures. Both use
+ephemeral D1 and test-only credentials; no developer secrets or persistent local
+database are loaded. The regression first failed because LAN requests returned
+403 instead of a successful sign-in / wrong-password 401.
+
+It verifies localhost and the exact LAN origin can sign in, receive HTTP-compatible
+host-only HttpOnly/SameSite=Lax cookies, restore a session, access Admin events and
+sign out. Unknown hosts, another IP, port, scheme and suffix lookalikes remain
+403 `INVALID_ORIGIN`, including cookie-authenticated CSRF attempts. Staff remains
+403 on Admin APIs. With DEV false, both local HTTP origins remain rejected and
+the configured HTTPS origin receives Secure cookies. The original wrong-password
+runtime test remains unchanged. Test types include `vite/client` because Worker
+auth now reads Vite's typed development flag.
+
+For physical iPhone verification, follow
+[Admin login over local Wi-Fi](../development/setup.md#admin-login-over-local-wi-fi).
+These HTTP tests prove response/session behavior, not Safari's actual cookie jar.
+Check login, F5, protected Analytics, logout and Back on the phone, then repeat
+laptop login. Do not recreate an Admin or reset/seed D1 for this smoke test.
+
+## Attendance Analytics smoke procedure
+
+Use the existing local Admin account and D1 data. This frontend is read-only: do
+not seed/reset the developer database or create scan logs just to populate charts.
+Run `pnpm dev --host localhost --port 5173 --strictPort` and sign in at
+`http://localhost:5173/admin/login` using the already configured local origin.
+
+1. Open **Thống kê tham dự** in the sidebar (`/admin/analytics`), choose an event,
+   then **Xem thống kê**. Also follow the analytics link in Admin event detail.
+   Verify the title, status, location, Vietnam schedule and detail backlink.
+2. In Network, compare the six KPI values with the direct response from
+   `GET /api/admin/events/:id/analytics`. `attendanceRate` and `occupancyRate`
+   already contain percentage values (66.7 means 66.7%, not 0.667%). The current
+   registration counter is active registrations, not every historical row.
+3. For an existing event with data, verify the successful-scan bars by 15-minute
+   bucket and the scan-result bars. Expand both data tables. Scan results count
+   attempts, not unique attendees; an unsuccessful attempt is not proof of fraud.
+   All dates/times are UTC+7, including tooltips and the full dates in tables.
+4. For an existing empty event, verify zero KPI values and empty chart messages
+   with no fake points, NaN or Infinity. If no suitable local event exists,
+   rely on isolated automated fixtures for this case; do not alter shared data.
+5. Use **Làm mới dữ liệu**, F5, direct URLs, and Back/Forward. Selection and selector
+   page survive in the query string. Use pagination if there are more than 50
+   events; the selected event remains selected even on another selector page.
+6. Throttle Network to check loading (stale KPIs are hidden); block the analytics
+   request/use Offline to check error and **Thử lại**. Sign out, then visit the
+   report URL in an incognito tab: login redirect and no report. Staff is denied.
+   Expired API cookies follow the existing 401 login flow; 403 shows denial.
+7. At 375px, tablet and desktop widths, check the mobile sidebar, selector,
+   stacked KPI/chart cards, table scrolling, long titles/labels and no page
+   overflow. Tab through controls and expand tables with the keyboard. Inspect
+   Console for chart sizing/errors. Confirm Admin events, logout, `/events`,
+   registration and saved QR tickets still work.
+
+`test/unit/admin-analytics.test.ts` checks the client contract, invalid/missing
+required fields, safe formatting, routes, unknown codes, network and HTTP errors.
+`test/integration/admin-analytics-client.test.ts` uses real Hono, Better Auth
+cookies and ephemeral test D1 to verify zero metrics, aggregate counts, 66.7%
+attendance, 15-minute buckets, all scan outcomes, 404, Staff 403 and expired 401.
+Fixtures never enter the production bundle or the developer's persistent D1.
+
+The backend returns only buckets with data, with no period filter, real-time
+stream, generated timestamp, demographic breakdown or historical registration
+series. The frontend provides manual refresh and does not invent those metrics.
+Summary and scan series are separate backend queries; concurrent activity may
+produce temporarily different totals. See the owning
+[analytics contract](../architecture/backend-design.md#admin-get-apiadmineventsidanalytics).
 
 ## Admin Event Management smoke procedure
 

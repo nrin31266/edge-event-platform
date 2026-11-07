@@ -24,6 +24,12 @@ export function createAuth(env: Env) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL || env.APP_URL || "http://localhost:5173",
+    // Exact local test origins only. Vite removes this allowlist in production;
+    // non-Vite runtimes also default to the configured baseURL alone.
+    trustedOrigins:
+      import.meta.env?.DEV === true
+        ? ["http://localhost:5173", "http://192.168.1.13:5173"]
+        : undefined,
     logger: {
       disabled: true,
     },

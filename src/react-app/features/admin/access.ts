@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { parseAdminEventRoute } from "./events/navigation";
 
-export type AdminRoute = "login" | "dashboard" | "events";
+export type AdminRoute = "login" | "dashboard" | "events" | "analytics";
 export function parseAdminRoute(url: URL): AdminRoute | null {
   if (/^\/admin\/login\/?$/.test(url.pathname)) return "login";
   if (/^\/admin\/?$/.test(url.pathname)) return "dashboard";
+  if (/^\/admin\/analytics\/?$/.test(url.pathname)) return "analytics";
   if (parseAdminEventRoute(url)) return "events";
   return null;
 }

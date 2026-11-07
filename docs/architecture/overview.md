@@ -72,8 +72,8 @@ protected content; Staff sees a denial with logout instead of a nonexistent Staf
 route. Sessions revalidate on focus, every minute and at expiration. Document
 navigation preserves reload/history; a back/forward-cache restore rechecks the
 session before showing the shell. Frontend guards serve UX; server middleware
-remains authoritative. The responsive sidebar links to Dashboard, event management
-and public events. Analytics UI remains unimplemented.
+remains authoritative. The responsive sidebar links to Dashboard, event management,
+attendance analytics and public events.
 
 `features/admin/events/` owns `/admin/events`, `/admin/events/new`,
 `/admin/events/:id`, `/admin/events/:id/edit` and
@@ -87,7 +87,22 @@ send Unix milliseconds. Terminal statuses cannot reopen; capacity cannot fall
 below known active registrations. The server rechecks concurrent changes.
 Native document navigation preserves direct URLs, F5 and Back/Forward. API 401
 redirects to login; 403 shows denial. No token storage, registration cancellation,
-export, event deletion, analytics or backend changes are introduced.
+export, event deletion or backend changes are introduced.
+
+`features/admin/analytics/` owns `/admin/analytics?eventId=...&page=...` under
+the same Admin guard. The selector pages through the real Admin event list (50
+per page); native GET navigation preserves selection on reload and Back/Forward.
+The existing Admin client validates the direct analytics DTO at runtime and
+fetches event detail for location and schedule. Six KPI cards use backend counts
+and percentage values, with no client-side division. Recharts/shadcn render
+successful scans in 15-minute buckets and all scan results, with accessible data
+tables and explicit empty states. Dates use Vietnam time; unknown scan result
+codes retain a text label. Manual refresh discards stale content while loading;
+cancelled requests cannot publish data. API errors reuse the existing 401 login
+redirect, 403 denial and retry flow. The report is loaded only after Admin access
+is verified; Recharts is lazy-loaded with this route. No backend, auth, database,
+dependency or theme changes are required. Metric semantics and limitations are
+described in the [analytics API contract](backend-design.md#admin-get-apiadmineventsidanalytics).
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
@@ -117,7 +132,7 @@ These implemented APIs do not establish completion of the planned product UI.
 Frontend `@/*` resolves to `src/react-app/*` in TypeScript and Vite, without
 `baseUrl`. Keep shadcn components in `src/react-app/components/ui/`; the complete
 installed collection and its dependencies are intentional, including Recharts for
-the chart primitive. The analytics dashboard UI is not implemented yet.
+the attendance charts.
 
 Preset `b1aIuQ2XC`: Luma (`base-luma`), Stone base, Blue theme and charts, Raleway,
 inherited heading font, Remix Icon, Large radius, subtle menu accent, and
@@ -158,11 +173,10 @@ actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
 The frontend serves event browsing, attendee registration, QR ticket claims,
-the Staff/Admin scanner, Admin login and Admin event management using the
+the Staff/Admin scanner, Admin login, Admin event management and attendance analytics using the
 documented API contracts and shared types.
 See the [QR check-in demo](../development/qr-checkin-demo.md).
-The analytics dashboard remains frontend work. Team approval of schema and shared
-contracts is a human review step; implementation and passing local tests do not
+Team approval of schema and shared contracts is a human review step; implementation and passing local tests do not
 imply approval.
 
 ## Decisions and evidence
