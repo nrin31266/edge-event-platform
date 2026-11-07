@@ -30,9 +30,18 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import type { AdminUser } from "./access";
+import type { ReactNode } from "react";
 import { LogoutButton } from "./logout-button";
 
-export function DashboardShell({ user }: { user: AdminUser }) {
+export function DashboardShell({
+  user,
+  section = "dashboard",
+  children,
+}: {
+  user: AdminUser;
+  section?: "dashboard" | "events";
+  children?: ReactNode;
+}) {
   return (
     <SidebarProvider>
       <a
@@ -66,11 +75,23 @@ export function DashboardShell({ user }: { user: AdminUser }) {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       render={<a href="/admin" />}
-                      isActive
-                      aria-current="page"
+                      isActive={section === "dashboard"}
+                      aria-current={
+                        section === "dashboard" ? "page" : undefined
+                      }
                     >
                       <RiLayoutGridLine aria-hidden="true" />
                       <span>Dashboard</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      render={<a href="/admin/events" />}
+                      isActive={section === "events"}
+                      aria-current={section === "events" ? "page" : undefined}
+                    >
+                      <RiCalendarEventLine aria-hidden="true" />
+                      <span>Quản lý sự kiện</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
@@ -101,7 +122,9 @@ export function DashboardShell({ user }: { user: AdminUser }) {
           <div className="flex items-center gap-3">
             <SidebarTrigger aria-label="Mở hoặc đóng menu quản trị" />
             <Separator orientation="vertical" className="h-5" />
-            <span className="text-sm font-medium">Dashboard</span>
+            <span className="text-sm font-medium">
+              {section === "events" ? "Quản lý sự kiện" : "Dashboard"}
+            </span>
           </div>
           <LogoutButton />
         </header>
@@ -109,37 +132,46 @@ export function DashboardShell({ user }: { user: AdminUser }) {
           id="main-content"
           className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-5 py-10 sm:px-8 sm:py-12"
         >
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">Edge Event Platform</p>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Chào mừng, <span className="break-words">{user.name}</span>
-            </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
-              Bạn đã đăng nhập vào khu vực dành cho quản trị viên.
-            </p>
-          </div>
-          <Empty className="min-h-80 border bg-muted/30">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <RiLayoutGridLine aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>Không gian quản trị đã sẵn sàng</EmptyTitle>
-              <EmptyDescription>
-                Quản lý sự kiện và phân tích tham dự sẽ được bổ sung trong các
-                phiên bản tiếp theo. Hiện tại, bạn có thể xem website sự kiện
-                công khai.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button nativeButton={false} render={<a href="/events" />}>
-                <RiCalendarEventLine
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                />
-                Xem trang sự kiện
-              </Button>
-            </EmptyContent>
-          </Empty>
+          {children || (
+            <>
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Edge Event Platform
+                </p>
+                <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                  Chào mừng, <span className="break-words">{user.name}</span>
+                </h1>
+                <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">
+                  Bạn đã đăng nhập vào khu vực dành cho quản trị viên.
+                </p>
+              </div>
+              <Empty className="min-h-80 border bg-muted/30">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <RiLayoutGridLine aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>Không gian quản trị đã sẵn sàng</EmptyTitle>
+                  <EmptyDescription>
+                    Tạo bản nháp, cập nhật lịch và xem danh sách người đăng ký
+                    trong phần quản lý sự kiện. Phân tích tham dự sẽ được bổ
+                    sung sau.
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button
+                    nativeButton={false}
+                    render={<a href="/admin/events" />}
+                  >
+                    <RiCalendarEventLine
+                      aria-hidden="true"
+                      data-icon="inline-start"
+                    />
+                    Quản lý sự kiện
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            </>
+          )}
         </div>
       </SidebarInset>
     </SidebarProvider>

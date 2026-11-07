@@ -66,8 +66,22 @@ protected content; Staff sees a denial with logout instead of a nonexistent Staf
 route. Sessions revalidate on focus, every minute and at expiration. Document
 navigation preserves reload/history; a back/forward-cache restore rechecks the
 session before showing the shell. Frontend guards serve UX; server middleware
-remains authoritative. The responsive sidebar contains only Dashboard and public
-events. Event management and analytics screens are not implemented by this shell.
+remains authoritative. The responsive sidebar links to Dashboard, event management
+and public events. Analytics UI remains unimplemented.
+
+`features/admin/events/` owns `/admin/events`, `/admin/events/new`,
+`/admin/events/:id`, `/admin/events/:id/edit` and
+`/admin/events/:id/registrations`. They share the Admin session guard and shell.
+The client uses the existing five Admin Event APIs with same-origin cookies and
+validates their direct event, `{ events, pagination }` and
+`{ registrations, pagination }` responses. Create always makes a draft; only
+supported, changed fields enter PATCH requests. Forms reuse the shared Zod
+schemas, interpret date inputs as Vietnam time (UTC+7), preserve milliseconds and
+send Unix milliseconds. Terminal statuses cannot reopen; capacity cannot fall
+below known active registrations. The server rechecks concurrent changes.
+Native document navigation preserves direct URLs, F5 and Back/Forward. API 401
+redirects to login; 403 shows denial. No token storage, registration cancellation,
+export, event deletion, analytics or backend changes are introduced.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`

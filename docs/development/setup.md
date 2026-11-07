@@ -271,8 +271,8 @@ account. After registration, open the QR ticket or save the private link for
 `/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
 Open `/admin/login` for the internal login form. `/admin` requires an Admin
 session; Staff sees an access-denied screen and may sign out to switch accounts.
-The shell provides public-event navigation and logout; event management and
-analytics screens will follow later. `/api/docs` remains available for backend
+The shell provides event management, public-event navigation and logout;
+analytics UI will follow later. `/api/docs` remains available for backend
 flows. Frontend auth uses the browser-managed HttpOnly session cookie, not the
 Swagger bearer credential.
 
@@ -283,6 +283,14 @@ Auth's origin checks. Use an existing local account. If no Admin exists, follow
 the separately authorized bootstrap procedure below (the endpoint also works
 locally); the UI never seeds or creates accounts. Do not reset/seed an existing
 database merely to test login, and do not overwrite existing local secrets.
+
+After login, open `/admin/events`. Use **Tạo sự kiện** for a draft, then its detail
+page to edit/publish or view registrations. List filters and pagination are in
+the URL. Event forms always use Vietnam time (UTC+7), regardless of the machine
+timezone. Use a dedicated event you own for smoke tests: changing an event to
+completed/cancelled cannot be undone through the API. Existing attendee rows are
+read-only in this UI. See the [Admin Event smoke procedure](../testing/strategy.md#admin-event-management-smoke-procedure)
+for negative scenarios and browser checks. Do not seed/reset a local DB to test it.
 
 | Email               | Password         | Role  |
 | ------------------- | ---------------- | ----- |

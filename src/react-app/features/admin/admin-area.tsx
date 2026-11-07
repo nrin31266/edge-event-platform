@@ -4,7 +4,8 @@ import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { getAdminAccess, sessionExpiresAt } from "./access";
+import { getAdminAccess, sessionExpiresAt, type AdminRoute } from "./access";
+import { EventManagement } from "./events/event-management";
 import { authClient } from "./auth-client";
 import { DashboardShell } from "./dashboard-shell";
 import { LoginPage } from "./login-page";
@@ -23,7 +24,7 @@ function SessionLoading() {
   );
 }
 
-export function AdminArea({ route }: { route: "login" | "dashboard" }) {
+export function AdminArea({ route }: { route: AdminRoute }) {
   const query = authClient.useSession();
   const { refetch } = query;
   const [restoring, setRestoring] = useState(false);
@@ -33,7 +34,7 @@ export function AdminArea({ route }: { route: "login" | "dashboard" }) {
   const redirect =
     access.kind === "admin" && route === "login"
       ? "/admin"
-      : access.kind === "anonymous" && route === "dashboard"
+      : access.kind === "anonymous" && route !== "login"
         ? "/admin/login"
         : null;
 
@@ -41,7 +42,9 @@ export function AdminArea({ route }: { route: "login" | "dashboard" }) {
     document.title =
       route === "login"
         ? "Đăng nhập quản trị | Edge Event"
-        : "Dashboard | Edge Event";
+        : route === "events"
+          ? "Quản lý sự kiện | Edge Event"
+          : "Dashboard | Edge Event";
   }, [route]);
   useEffect(() => {
     if (redirect && !restoring) window.location.replace(redirect);
@@ -73,7 +76,15 @@ export function AdminArea({ route }: { route: "login" | "dashboard" }) {
 
   if (restoring || access.kind === "loading" || redirect)
     return <SessionLoading />;
-  if (access.kind === "admin") return <DashboardShell user={access.user} />;
+  if (access.kind === "admin")
+    return (
+      <DashboardShell
+        user={access.user}
+        section={route === "events" ? "events" : "dashboard"}
+      >
+        {route === "events" ? <EventManagement /> : null}
+      </DashboardShell>
+    );
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <a

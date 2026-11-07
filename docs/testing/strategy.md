@@ -218,6 +218,51 @@ menu/keyboard focus at 375px and desktop layout. Confirm `/events`, registration
 and saved ticket URLs still work. Do not seed/bootstrap/reset a contributor's DB
 to perform this smoke test; unavailable local credentials remain a manual gap.
 
+## Admin Event Management smoke procedure
+
+Use the existing local Admin and already migrated D1. Do not seed/reset data or
+change secrets. Keep all mutations confined to a dedicated event created for
+this smoke test; never close another contributor's event.
+
+1. Open `/admin/events` after login. Check all-status and status-filtered lists,
+   pagination, empty/out-of-range pages, detail links and edit links. Open direct
+   detail/edit/registrations URLs, F5, then Back/Forward. Check 375px, tablet and
+   desktop widths, sidebar, table scrolling, keyboard focus and field labels.
+2. Create a draft with a unique slug. Verify required fields, malformed slug,
+   non-integer/zero capacity and an end time before start. Set a known Vietnam
+   date/time and verify it in the detail and edit views, including on a device
+   using another timezone. Double-click/press Enter while throttled: one POST.
+3. Edit the title/location, save, and reload. In DevTools, verify PATCH contains
+   only changed supported fields. Create should be `201`, update `200`, with no
+   client-supplied creator, ID, registration counter or image field. Saving an
+   unchanged form should issue no PATCH. Reload must never automatically resubmit.
+4. Test duplicate slug on your test event. Expect conflict with input retained.
+   Existing terminal events may update ordinary details but cannot reopen.
+   Capacity below active registrations is rejected. Use isolated integration
+   tests for concurrent/terminal mutations instead of altering shared local data.
+5. Open registrations for an existing event. Verify name/email/optional phone,
+   ticket code, status, creation and check-in time, empty state and pagination.
+   No claim token, QR credential, cancellation or export action is offered.
+6. Use DevTools offline/request blocking for errors and retry on GET requests;
+   verify inputs survive a failed save. A lost mutation response can have an
+   unknown outcome: inspect the list/detail before resubmitting. A missing event
+   shows 404 even though its registrations endpoint alone returns an empty list.
+7. In an anonymous tab, visit `/admin/events/new` and verify login redirect.
+   Repeat with Staff for denial; expire the local browser session for API 401.
+   API 403 shows denial, with logout available. Confirm `/admin`, login, logout,
+   public events, attendee registration and saved QR tickets still work.
+
+`test/unit/admin-events.test.ts` covers route parsing, UTC+7 conversion, precision,
+shared-schema validation, supported/changed payloads, submission locks, safe API
+errors, request loading/retry/empty states and ignoring cancelled requests.
+`test/integration/admin-events-client.test.ts` uses real Hono/Better Auth cookies
+and isolated test D1 for list/filter/pagination, create/detail/PATCH, registrations,
+validation/conflicts, Staff denial and expired sessions. Fixture cleanup touches
+only test-owned rows in the ephemeral binding. These are not rendered browser or
+automated F5/responsive tests; Chrome smoke results must be recorded separately.
+
+## Backend explorer smoke procedure
+
 For a local Swagger smoke check, open `/api/docs` and confirm nine expanded groups
 with operation details collapsed,
 no `default` group, filtering by group name/path, and working expand/collapse controls.
