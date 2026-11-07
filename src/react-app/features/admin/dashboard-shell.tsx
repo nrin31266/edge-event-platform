@@ -36,10 +36,12 @@ import { LogoutButton } from "./logout-button";
 export function DashboardShell({
   user,
   section = "dashboard",
+  blocked = false,
   children,
 }: {
   user: AdminUser;
   section?: "dashboard" | "events";
+  blocked?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -50,73 +52,77 @@ export function DashboardShell({
       >
         Đến nội dung chính
       </a>
-      <Sidebar collapsible="offcanvas">
-        <SidebarHeader className="p-6">
-          <a
-            href="/admin"
-            className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <RiCalendarEventLine className="size-6" aria-hidden="true" />
-            </span>
-            <span className="flex flex-col">
-              <strong className="text-base">Edge Event</strong>
-              <span className="text-xs text-muted-foreground">
-                Không gian quản trị
+      {/* The mobile sidebar portals outside the hidden protected wrapper.
+          Remove only navigation while blocked; keep the form owner below. */}
+      {blocked ? null : (
+        <Sidebar collapsible="offcanvas">
+          <SidebarHeader className="p-6">
+            <a
+              href="/admin"
+              className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <RiCalendarEventLine className="size-6" aria-hidden="true" />
               </span>
-            </span>
-          </a>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <nav aria-label="Điều hướng quản trị">
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      render={<a href="/admin" />}
-                      isActive={section === "dashboard"}
-                      aria-current={
-                        section === "dashboard" ? "page" : undefined
-                      }
-                    >
-                      <RiLayoutGridLine aria-hidden="true" />
-                      <span>Dashboard</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      render={<a href="/admin/events" />}
-                      isActive={section === "events"}
-                      aria-current={section === "events" ? "page" : undefined}
-                    >
-                      <RiCalendarEventLine aria-hidden="true" />
-                      <span>Quản lý sự kiện</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton render={<a href="/events" />}>
-                      <RiExternalLinkLine aria-hidden="true" />
-                      <span>Sự kiện công khai</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </nav>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-        <SidebarFooter className="gap-3 p-6">
-          <Separator />
-          <Badge variant="secondary">
-            <RiShieldCheckLine aria-hidden="true" data-icon="inline-start" />
-            Admin
-          </Badge>
-          <p className="break-words text-sm font-medium">{user.name}</p>
-          <p className="break-all text-xs text-muted-foreground">
-            {user.email}
-          </p>
-        </SidebarFooter>
-      </Sidebar>
+              <span className="flex flex-col">
+                <strong className="text-base">Edge Event</strong>
+                <span className="text-xs text-muted-foreground">
+                  Không gian quản trị
+                </span>
+              </span>
+            </a>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <nav aria-label="Điều hướng quản trị">
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        render={<a href="/admin" />}
+                        isActive={section === "dashboard"}
+                        aria-current={
+                          section === "dashboard" ? "page" : undefined
+                        }
+                      >
+                        <RiLayoutGridLine aria-hidden="true" />
+                        <span>Dashboard</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        render={<a href="/admin/events" />}
+                        isActive={section === "events"}
+                        aria-current={section === "events" ? "page" : undefined}
+                      >
+                        <RiCalendarEventLine aria-hidden="true" />
+                        <span>Quản lý sự kiện</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton render={<a href="/events" />}>
+                        <RiExternalLinkLine aria-hidden="true" />
+                        <span>Sự kiện công khai</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </nav>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter className="gap-3 p-6">
+            <Separator />
+            <Badge variant="secondary">
+              <RiShieldCheckLine aria-hidden="true" data-icon="inline-start" />
+              Admin
+            </Badge>
+            <p className="break-words text-sm font-medium">{user.name}</p>
+            <p className="break-all text-xs text-muted-foreground">
+              {user.email}
+            </p>
+          </SidebarFooter>
+        </Sidebar>
+      )}
       <SidebarInset className="min-w-0">
         <header className="flex min-h-20 flex-wrap items-center justify-between gap-4 border-b px-5 py-4 sm:px-8">
           <div className="flex items-center gap-3">

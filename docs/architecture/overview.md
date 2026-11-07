@@ -67,11 +67,23 @@ The existing Better Auth React client calls same-origin `/api/auth` with cookies
 `signIn.email`, `useSession`/`get-session`, and `signOut`. No browser token or
 credential persistence is added. Native auth errors are mapped separately from
 the business API error envelope. `200 null` is anonymous; only a validated,
-unexpired Admin session renders the shell. Loading, revalidation and errors hide
-protected content; Staff sees a denial with logout instead of a nonexistent Staff
-route. Sessions revalidate on focus, every minute and at expiration. Document
-navigation preserves reload/history; a back/forward-cache restore rechecks the
-session before showing the shell. Frontend guards serve UX; server middleware
+unexpired Admin session renders the shell. Initial loading and errors fail closed;
+Staff sees a denial with logout instead of a nonexistent Staff route. Background
+revalidation of an unexpired cached Admin keeps the protected subtree mounted,
+hidden and inert, preserving dirty event forms and ownership of pending saves.
+The mutation context denies new submits until access is confirmed, including
+programmatic submits and expiry checked at dispatch time. A user-ID key resets
+all protected state on identity changes; anonymous, expired, malformed or denied
+access removes it. Mobile sidebar portals are removed while the form is hidden.
+Sessions still revalidate on focus, every minute and at expiration. Visibility
+and pagehide lock access synchronously; visible/pageshow revalidate through the
+same Better Auth client, and only the latest restore can release that lock.
+Document navigation preserves reload/history; a back/forward-cache restore
+rechecks the session before showing retained content. Dirty forms register a
+beforeunload warning only until save success or unmount; drafts are never stored
+in browser storage. Already dispatched saves are not automatically cancelled or
+repeated; their late results cannot update another identity's form. Frontend
+guards serve UX; server middleware
 remains authoritative. The responsive sidebar links to Dashboard, event management
 and public events. Analytics UI remains unimplemented.
 

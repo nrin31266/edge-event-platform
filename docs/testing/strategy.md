@@ -183,6 +183,64 @@ transport verifies that the real client preserves `401` and
 and `200 null` remains anonymous. These tests do not render React components or
 automate browser history/mobile layout.
 
+### Mounted Admin session revalidation regression
+
+`test/react/admin-session-refresh.test.tsx` mounts the real Admin area, shell,
+create/edit form and submitter in Strict Mode. Each case uses the installed Better
+Auth React client with controlled HTTP responses; neither the session hook nor
+the form is replaced with a mock. Fake timers exercise the actual 60-second
+polling and delayed responses without waiting a real minute. The original blocker
+was reproduced as a disconnected form DOM node and discarded pending-save state
+during an otherwise valid same-Admin refresh.
+
+Coverage includes dirty create/edit inputs, a delayed 450ms refresh, hidden/inert
+content and blocked programmatic submits, pending create/PATCH ownership, duplicate
+submission locks, saves completing during refresh, failed saves/retry, local expiry
+while a refresh is pending, revoked sessions, Staff denial, identity changes with
+late save results, real visibility refresh, logout and dirty-state cleanup after
+save. The mobile sidebar test also checks that its portal disappears while the
+protected form remains mounted. Existing backend/Staff scanner tests are retained.
+
+BFCache tests dispatch pagehide/pageshow with explicit persisted metadata because
+Happy DOM aliases PageTransitionEvent to Event and drops that constructor option.
+They verify retained hidden state, successful restoration and revoked-session
+denial, but do not replace a real Chrome back/forward-cache check. The beforeunload
+test checks conditional cancellation; browser warning text/eligibility remains
+browser-controlled. Assertions wait for Better Auth's actual 10ms logout signal.
+
+Chrome regression procedure (use an existing Admin and a dedicated local event;
+no seed/reset, role edits or changes to another member's event):
+
+1. Open `/admin/events/new`, enter an unsaved title and description. In DevTools,
+   use a custom throttling profile with about 450ms latency. Wait at least 60
+   seconds for get-session polling, or switch to another browser tab and return.
+   While session access is being checked, protected controls must be hidden and
+   unavailable. Afterwards the original values must remain, with no POST.
+2. Repeat on `/admin/events/:id/edit`, changing title/description. Verify the
+   draft survives repeated refreshes and that the event detail is not refetched
+   simply because the auth query refreshed.
+3. Start a save with throttling enabled, switch tabs and return while POST/PATCH
+   is pending. After both requests settle, verify the success/error belongs to
+   the same form. Repeated clicks/Enter must not create another mutation. A failed
+   save retains input and permits an explicit retry only after access is confirmed.
+4. Try leaving a dirty page and cancel the browser warning. After a successful
+   save, navigation must no longer warn. Accepting a reload intentionally discards
+   an in-memory draft; this fix does not persist drafts across document reloads.
+5. With a dirty form in tab A, sign out in tab B, then return to A. Confirm its
+   private form disappears and Admin operations are unavailable. A subsequent
+   login, including another Admin identity, must not inherit the old draft.
+   Staff/role-loss cases are covered by controlled tests; do not modify local DB
+   roles merely to reproduce them.
+6. Navigate away from a dirty page deliberately, then Back/Forward. If Chrome
+   restores from BFCache, content must stay hidden until a fresh session check;
+   same-Admin state survives while invalid access is denied. A cache miss is a
+   full document load and cannot preserve an in-memory draft. Check an open mobile
+   sidebar at 375px too: it must disappear during revalidation.
+7. Recheck Admin login/logout, event list/detail, create/edit, registrations,
+   public browsing/registration/tickets and `/staff/check-in`. Session polling,
+   CSRF and backend authorization must remain enabled. No real secrets or cookie
+   values should be copied into screenshots, logs or reports.
+
 Wrong-password coverage is split at the HTTP boundary. The `auth-http` Vitest
 project runs `test/runtime/admin-auth-http.test.ts` in a Node test runner, but the
 actual backend runs as a bundled Cloudflare Worker via the installed Wrangler

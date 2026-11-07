@@ -68,13 +68,28 @@ describe("admin navigation and session guard", () => {
   it("treats 200 null as anonymous", () => {
     expect(getAdminAccess(query(null), now)).toEqual({ kind: "anonymous" });
   });
-  it("waits during initial load and revalidation, including with old admin data", () => {
+  it("distinguishes initial load from a blocked revalidation with valid cached Admin identity", () => {
     expect(getAdminAccess({ ...query(null), isPending: true }, now)).toEqual({
       kind: "loading",
     });
     expect(
       getAdminAccess({ ...query(session()), isRefetching: true }, now),
-    ).toEqual({ kind: "loading" });
+    ).toMatchObject({
+      kind: "revalidating",
+      user: { id: "test-user", role: "admin" },
+    });
+  });
+  it("does not preserve expired or forbidden access just because a refresh is pending", () => {
+    expect(
+      getAdminAccess({ ...query(session()), isRefetching: true }, now + 60_000),
+    ).toEqual({ kind: "anonymous" });
+    expect(
+      getAdminAccess({ ...query(session("staff")), isRefetching: true }, now)
+        .kind,
+    ).toBe("forbidden");
+    expect(getAdminAccess({ ...query(null), isRefetching: true }, now)).toEqual(
+      { kind: "loading" },
+    );
   });
   it("allows only a valid unexpired admin session and strips session tokens", () => {
     expect(getAdminAccess(query(session()), now)).toEqual({
