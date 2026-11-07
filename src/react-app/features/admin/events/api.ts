@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { API_ERROR_CODES } from "../../../../shared/types/api";
+import { analyticsSchema } from "../analytics/schema";
+import { createAdminRequest } from "../api";
+export { AdminApiError as AdminEventApiError } from "../api";
 import type {
   CreateEventInput,
   UpdateEventInput,
@@ -64,79 +66,15 @@ const registrationListSchema = z.object({
   ),
   pagination: paginationSchema,
 });
-const errorSchema = z.object({
-  error: z.object({
-    code: z.enum(API_ERROR_CODES),
-    message: z.string(),
-    details: z
-      .array(z.object({ path: z.string(), message: z.string() }))
-      .optional(),
-  }),
-});
 export type AdminEvent = z.infer<typeof eventSchema>;
 export type AdminEventList = z.infer<typeof listSchema>;
 export type RegistrationList = z.infer<typeof registrationListSchema>;
 export type PageInfo = z.infer<typeof paginationSchema>;
 
-export class AdminEventApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code = "INTERNAL_ERROR",
-    message = "Chưa thể hoàn tất yêu cầu. Vui lòng thử lại.",
-    public readonly details: { path: string; message: string }[] = [],
-  ) {
-    super(message);
-  }
-}
-
 export function createAdminEventsApi(
   transport: typeof fetch = globalThis.fetch,
 ) {
-  async function request<T>(
-    path: string,
-    schema: z.ZodType<T>,
-    init: RequestInit = {},
-  ): Promise<T> {
-    let response: Response;
-    try {
-      const options = {
-        ...init,
-        credentials: "include" as const,
-        cache: "no-store" as const,
-        headers: {
-          Accept: "application/json",
-          ...(init.body ? { "Content-Type": "application/json" } : {}),
-        },
-      };
-      response = await transport(path, options);
-    } catch (error) {
-      if (init.signal?.aborted) throw error;
-      throw new AdminEventApiError(
-        0,
-        "NETWORK_ERROR",
-        "Không thể kết nối. Kiểm tra mạng rồi thử lại.",
-      );
-    }
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      const parsed = errorSchema.safeParse(body);
-      const error = parsed.success ? parsed.data.error : null;
-      throw new AdminEventApiError(
-        response.status,
-        error?.code,
-        response.status >= 500 ? undefined : error?.message,
-        response.status >= 500 ? [] : error?.details,
-      );
-    }
-    const parsed = schema.safeParse(body);
-    if (!parsed.success)
-      throw new AdminEventApiError(
-        502,
-        "INVALID_RESPONSE",
-        "Dữ liệu phản hồi chưa hợp lệ. Vui lòng thử lại.",
-      );
-    return parsed.data;
-  }
+  const request = createAdminRequest(transport);
   const path = (id: string) => `/api/admin/events/${encodeURIComponent(id)}`;
   return {
     list: (
@@ -152,6 +90,8 @@ export function createAdminEventsApi(
       ),
     get: (id: string, signal?: AbortSignal) =>
       request(path(id), eventSchema, { signal }),
+    analytics: (id: string, signal?: AbortSignal) =>
+      request(`${path(id)}/analytics`, analyticsSchema, { signal }),
     create: (data: CreateEventInput) =>
       request("/api/admin/events", eventSchema, {
         method: "POST",
