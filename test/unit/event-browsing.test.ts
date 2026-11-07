@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  fetchEvent,
+  fetchEvents,
+} from "../../src/react-app/features/events/api";
+import {
+  formatEventDate,
+  formatEventTime,
+} from "../../src/react-app/features/events/format";
+import { parseEventRoute } from "../../src/react-app/features/events/navigation";
+
+const event = {
+  id: "event-1",
+  title: "Cloud Summit",
+  slug: "cloud-summit",
+  description: null,
+  location: "Hall A",
+  startTime: 1793928600000,
+  endTime: 1793935800000,
+  maxCapacity: 100,
+  currentRegistrations: 100,
+  remainingSpots: 0,
+  isFull: true,
+  createdAt: 1793842200000,
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("event API boundary", () => {
+  it("reads events, not items, and preserves null descriptions and full capacity", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        events: [event],
+        pagination: { page: 2, limit: 10, total: 11, totalPages: 2 },
+      }),
+    );
+    const result = await fetchEvents(2, new AbortController().signal);
+    expect(result.events[0]).toEqual(event);
+    expect(result.pagination).toEqual({
+      page: 2,
+      limit: 10,
+      total: 11,
+      totalPages: 2,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/events?page=2&limit=10",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it("accepts the direct detail object", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(event));
+    expect(
+      await fetchEvent("cloud-summit", new AbortController().signal),
+    ).toEqual(event);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/events/cloud-summit",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it("distinguishes a missing event from a server failure", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(null, { status: 404 }),
+    );
+    await expect(
+      fetchEvent("missing", new AbortController().signal),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("does not render a wrapped or malformed success payload as an event", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ event }));
+    await expect(
+      fetchEvent("cloud-summit", new AbortController().signal),
+    ).rejects.toMatchObject({ name: "ZodError" });
+  });
+
+  it("rejects items and invalid timestamps rather than crashing during rendering", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ items: [], pagination: {} }),
+    );
+    await expect(
+      fetchEvents(1, new AbortController().signal),
+    ).rejects.toMatchObject({ name: "ZodError" });
+    vi.mocked(fetch).mockResolvedValue(
+      Response.json({ ...event, startTime: 1e20 }),
+    );
+    await expect(
+      fetchEvent("cloud-summit", new AbortController().signal),
+    ).rejects.toMatchObject({ name: "ZodError" });
+  });
+
+  it("accepts an empty page and rejects non-success responses", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        events: [],
+        pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+      }),
+    );
+    expect((await fetchEvents(1, new AbortController().signal)).events).toEqual(
+      [],
+    );
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 503 }));
+    await expect(
+      fetchEvents(1, new AbortController().signal),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("native event URLs", () => {
+  it.each(["/", "/events", "/events/"])("opens the list at %s", (path) => {
+    expect(parseEventRoute(new URL(path, "https://example.test"))).toEqual({
+      kind: "list",
+      page: 1,
+    });
+  });
+  it("preserves list page context for detail and back links", () => {
+    expect(
+      parseEventRoute(
+        new URL("https://example.test/events/cloud-summit?page=2"),
+      ),
+    ).toEqual({ kind: "detail", slug: "cloud-summit", page: 2 });
+  });
+  it.each(["0", "-1", "1.2", "abc", "1e2", "9999999999999999999999"])(
+    "normalizes invalid page %s before fetching",
+    (page) => {
+      expect(
+        parseEventRoute(new URL(`https://example.test/events?page=${page}`)),
+      ).toEqual({ kind: "list", page: 1 });
+    },
+  );
+  it.each(["/other", "/events/a/b", "/events/%E0%A4%A"])(
+    "shows not found for %s",
+    (path) => {
+      expect(parseEventRoute(new URL(path, "https://example.test"))).toEqual({
+        kind: "not-found",
+      });
+    },
+  );
+});
+
+it("formats Unix milliseconds in Vietnam time, including a UTC day boundary", () => {
+  const timestamp = Date.UTC(2026, 10, 5, 23, 30);
+  expect(formatEventDate(timestamp)).toBe("06/11/2026");
+  expect(formatEventTime(timestamp)).toBe("06:30");
+});

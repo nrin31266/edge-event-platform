@@ -669,7 +669,7 @@ trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được
   `qrToken` và object `event` (`id`, `title`, `slug`, `location`, `startTime`,
   `endTime`, `status`). `checkedInAt` có thể là `null`. Token để vẽ QR ở response
   này là `qrToken`; `rawToken` và `claimUrl` thuộc response đăng ký ban đầu.
-- **Ý nghĩa:** Người dùng mở link từ email, **bấm F5 bao nhiêu lần cũng không mất vé** vì token luôn nằm trên URL. Client dùng token này để tự vẽ mã QR bằng thư viện `qrcode`.
+- **Ý nghĩa:** Người dùng mở link từ email, **bấm F5 bao nhiêu lần cũng không mất vé** vì token luôn nằm trên URL. Client dùng token này để tự vẽ mã QR bằng thư viện `qr`.
 
 ---
 
@@ -805,7 +805,7 @@ flowchart TD
 
 2. **Secret Claim Link:**
    - Mở `/ticket/:ticketCode?token=…` để tải vé từ API cùng origin. Với vé
-     `confirmed` tại event `published`, trang vẽ QR cục bộ bằng `qrcode.react`.
+     `confirmed` tại event `published`, trang vẽ QR cục bộ bằng `qr`.
    - Ticket API gửi `Cache-Control: no-store`. Trang giới hạn referrer, nhưng link
      vẫn cấp quyền xem vé cho bất kỳ ai sở hữu. Sau khi tải lại, trang hiện
      trạng thái mới nhất: `confirmed`, `checked_in` hoặc `cancelled`.

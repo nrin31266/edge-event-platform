@@ -1,87 +1,123 @@
-import { lazy, Suspense, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { RiCalendarEventLine } from "@remixicon/react";
+import { EventDetailPage } from "@/features/events/event-detail-page";
+import { EventEmpty } from "@/features/events/event-feedback";
+import { EventListPage } from "@/features/events/event-list-page";
+import { RegistrationPage } from "@/features/registration/registration-page";
+import { lazy, Suspense } from "react";
+import { parseTicketRoute } from "@/features/tickets/navigation";
+import { parseEventRoute } from "@/features/events/navigation";
 
-const TicketPage = lazy(() => import("./features/checkin/ticket-page"));
-const StaffPage = lazy(() => import("./features/checkin/staff-page"));
+const TicketPage = lazy(() =>
+  import("@/features/tickets/ticket-page").then((module) => ({
+    default: module.TicketPage,
+  })),
+);
+
+const StaffPage = lazy(() => import("@/features/checkin/staff-page"));
 
 export default function App() {
-  const path = window.location.pathname;
-  const ticket = /^\/ticket\/([a-zA-Z0-9-]+)\/?$/.exec(path);
-  if (ticket || path === "/staff/check-in" || path === "/staff/check-in/") {
+  if (/^\/staff\/check-in\/?$/.test(window.location.pathname)) {
     return (
       <Suspense
         fallback={
           <p role="status" className="p-6">
-            Đang tải…
+            Đang tải trang soát vé…
           </p>
         }
       >
-        {ticket ? (
-          <TicketPage
-            ticketCode={ticket[1]}
-            token={
-              new URLSearchParams(window.location.search).get("token") ?? ""
-            }
-          />
-        ) : (
-          <StaffPage />
-        )}
+        <StaffPage />
       </Suspense>
     );
   }
-  return <Foundation />;
+  return <PublicApp />;
 }
 
-function Foundation() {
-  const [connection, setConnection] = useState("");
-
-  async function checkWorker() {
-    setConnection("Checking Worker…");
-    try {
-      const response = await fetch("/api/");
-      if (!response.ok) throw new Error("Worker request failed");
-      const data: unknown = await response.json();
-      if (
-        typeof data !== "object" ||
-        data === null ||
-        !("name" in data) ||
-        data.name !== "Cloudflare"
-      ) {
-        throw new Error("Unexpected Worker response");
-      }
-      setConnection("Worker connected");
-    } catch {
-      setConnection("Worker connection failed");
-    }
-  }
-
+function PublicApp() {
+  const url = new URL(window.location.href);
+  const ticketRoute = parseTicketRoute(url);
+  const route = parseEventRoute(url);
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/50 p-6 text-foreground">
-      <Card className="w-full max-w-lg">
-        <CardHeader className="gap-3">
-          <Badge>Foundation ready</Badge>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Edge Event Platform
-          </h1>
-          <CardDescription>Event registration and QR check-in.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3">
-          <Button render={<a href="/staff/check-in" />}>Staff check-in</Button>
-          <Button variant="outline" onClick={checkWorker}>
-            Check Worker
-          </Button>
-          <p role="status" className="text-sm text-muted-foreground">
-            {connection}
-          </p>
-        </CardContent>
-      </Card>
-    </main>
+    <div className="flex min-h-svh flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only fixed left-4 top-4 z-50 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only"
+      >
+        Đến nội dung chính
+      </a>
+      <header className="border-b">
+        <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <a
+            href="/events"
+            aria-label="Edge Event Platform — Trang chủ"
+            className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+          >
+            <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <RiCalendarEventLine aria-hidden="true" className="size-6" />
+            </span>
+            <span className="flex flex-col">
+              <span className="text-lg font-semibold leading-tight tracking-tight">
+                Edge Event
+              </span>
+              <span className="text-xs text-muted-foreground">Platform</span>
+            </span>
+          </a>
+          <nav
+            aria-label="Điều hướng chính"
+            className="flex flex-wrap items-center gap-3"
+          >
+            <a
+              href="/events"
+              aria-current={route.kind === "list" ? "page" : undefined}
+              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            >
+              Sự kiện
+            </a>
+            <a
+              href="/staff/check-in"
+              className="rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            >
+              Staff check-in
+            </a>
+          </nav>
+        </div>
+      </header>
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 sm:px-8 sm:pt-8"
+      >
+        {ticketRoute ? (
+          <Suspense
+            fallback={
+              <p role="status" className="py-10 text-muted-foreground">
+                Đang tải trang vé…
+              </p>
+            }
+          >
+            <TicketPage {...ticketRoute} />
+          </Suspense>
+        ) : route.kind === "list" ? (
+          <EventListPage page={route.page} />
+        ) : route.kind === "registration" ? (
+          <RegistrationPage slug={route.slug} page={route.page} />
+        ) : route.kind === "detail" ? (
+          <EventDetailPage slug={route.slug} page={route.page} />
+        ) : (
+          <div className="flex flex-col gap-6 py-10">
+            <h1 className="text-3xl font-semibold">Không tìm thấy trang</h1>
+            <EventEmpty
+              title="Đường dẫn không tồn tại"
+              description="Hãy quay về danh sách để khám phá các sự kiện trên nền tảng."
+              href="/events"
+            />
+          </div>
+        )}
+      </main>
+      <footer className="border-t">
+        <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-6 text-xs text-muted-foreground sm:px-8">
+          <p>Edge Event Platform</p>
+          <p>Khám phá. Kết nối. Trải nghiệm.</p>
+        </div>
+      </footer>
+    </div>
   );
 }
