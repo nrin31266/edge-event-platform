@@ -11,7 +11,8 @@ Worker/D1 integration tests cover authentication, event visibility and paginatio
 registration atomicity, ticket claims, check-in, and cancellation. They run through
 `pnpm check` in GitHub Actions. Playwright E2E testing remains planned.
 
-Unit tests cover registration input normalization and confirmation-email safety.
+Unit tests cover registration input normalization, confirmation-email safety, and
+event browsing API response validation, URL parsing, and Vietnam date formatting.
 The Node tooling test checks the local D1 reset helper using temporary directories.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
@@ -28,16 +29,23 @@ secrets/generated output, and final git diff.
 
 ## Local browser smoke procedure
 
-1. Run `pnpm dev` and open its printed URL.
-2. Confirm the title is Edge Event Platform and “Foundation ready” renders.
-3. Confirm the centered responsive card, blue Badge/Button, rounded corners,
-   and loaded Raleway font. Check narrow and desktop widths for overflow.
-4. Tab to “Check Worker” and verify a visible focus indicator.
-5. Activate “Check Worker”; confirm the live status becomes “Worker connected”.
-   The same-origin fetch checks `GET /api/` for `{"name":"Cloudflare"}`.
-   Offline/network errors, non-success HTTP responses, or invalid JSON/body values
-   must produce “Worker connection failed”, not a false success.
-6. Inspect browser console/network for unexpected errors or failed assets.
+1. Run `pnpm dev` and open its printed URL at `/events`. Use an already migrated
+   local D1 database; setup and optional local fixtures are documented in
+   [development setup](../development/setup.md). Do not reset an existing DB for UI checks.
+2. Confirm the Edge Event header, Vietnamese hero, event cards, Luma/Stone/Blue
+   theme, and loaded Raleway font. Check 375px, tablet, and desktop widths for overflow.
+3. Open a card, reload `/events/:slug`, then use Back/Forward. Confirm the
+   selected list page survives in `?page=` and the back link.
+4. Verify nullable descriptions, long titles/locations, Vietnam date/time,
+   capacity, registrations, remaining spots, and full badges. Full events block
+   registration; available events link to `/events/:slug/register`.
+5. Check loading with network throttling, offline/API errors and retry, an empty
+   list, a missing event (API 404), an unknown UI path, and pagination boundaries.
+   Controlled API fixtures may exercise these states during a smoke check; product
+   code must always fetch the real API. Distinguish fixture evidence from real API evidence.
+6. Tab through navigation, card links, pagination, and retry; check visible focus,
+   headings, Vietnamese labels, and the skip link. Inspect console/network for
+   unexpected errors and failed assets. Check reduced-motion loading placeholders.
 7. Stop the dev server after verification.
 
 For a terminal connectivity check while the server runs (adjust the printed port):
@@ -50,6 +58,67 @@ When browser tooling is unavailable, report that limitation explicitly and ask f
 manual browser verification. Do not infer rendered styling from a successful build.
 Record actual output and limitations in the PR or handoff. Do not fabricate test
 counts, screenshots, throughput, or security claims.
+
+## Attendee registration smoke procedure
+
+Use local D1 and simulated email (`BREVO_API_KEY` empty); never run a real email
+smoke test as part of frontend work. Preserve existing data and use a dedicated
+demo event plus an `@example.test` address. A registration consumes a real local
+place; use the integration suite for isolated destructive/negative scenarios.
+
+1. Open an available event, choose **Đăng ký ngay**, reload the registration URL,
+   and verify Back/Forward and the event backlink preserve list page context.
+2. Submit empty values, malformed email, and an invalid optional phone. Confirm
+   field errors, accessible labels/descriptions, and focus on the first error.
+   An empty phone is omitted; name/email use the shared schema normalization.
+3. Submit valid values and double-click/press Enter repeatedly while pending.
+   Confirm a single POST, disabled inputs/button, and a `201` success view with
+   attendee/event/ticket code. Reload must never repeat the POST automatically.
+4. Verify duplicate email, a newly full/closed event, server validation, and
+   network/server errors. These are covered against isolated D1 and controlled
+   network responses; manual checks must not tamper with other contributors' data.
+5. Save the private claim URL using copy or the text download. Check clipboard
+   failure fallback and file content privately, without attaching a live link to
+   screenshots or logs. **Mở vé QR** opens a separate tab; it must not
+   create another registration or claim email delivery. The success view warns before leaving an unsaved receipt; it stores
+   no receipt/token in localStorage or sessionStorage.
+6. Check mobile/tablet/desktop layout, focus, status announcements, browser console,
+   and the existing event list/detail states. These require actual browser evidence.
+
+## Ticket QR smoke procedure
+
+Use only local D1, simulated email, and a dedicated demo attendee. Do not print
+an issued claim URL or token in test reports or browser screenshots.
+
+1. Register once, save/copy the link, and open **Mở vé QR**. The original receipt
+   remains in its tab. Confirm attendee/event/ticket code, Vietnam times/location,
+   and confirmed status. F5 and a fresh tab must fetch the existing ticket without
+   sending another registration POST.
+2. Decode the displayed QR locally with the Staff scanner: its text must be exactly
+   the opaque `qrToken`/`rawToken`, not a claim URL, JSON, ticket code or PII. The
+   scanner adds the selected event ID when calling the existing check-in API.
+3. Choose **Tải QR PNG** and privately inspect the downloaded PNG. It must match
+   the displayed QR, have an opaque white quiet zone and a square size of at least
+   768px. No download starts automatically. Verify scanning on a real phone.
+4. Check a missing token (no API request), invalid token/missing ticket, offline
+   errors and retry. Never log native fetch errors: they may include a secret URL.
+5. Use isolated integration fixtures for checked-in/cancelled states. They must
+   clearly state used/cancelled and hide usable QR/download. A non-published event
+   also blocks QR presentation. Do not edit contributors' live local tickets to
+   force these states. Refresh confirms current server state; no live polling is claimed.
+6. Verify 375px/tablet/desktop layout, keyboard focus, download/new-tab behavior,
+   and existing event browsing/registration. Inspect request metadata privately:
+   no referrer, no browser storage/telemetry of tokens, no third-party QR requests.
+   Secret URLs can still appear in browser history; do not claim otherwise.
+7. Test the frontend-generated link from 5174 and a trusted LAN address. Copy/save
+   and open should retain that current origin. Backend email links still depend
+   on `APP_URL`; report mismatches without changing backend configuration.
+
+Ticket UI unit tests round-trip the actual QR raster through a decoder, check
+private fetch options and error classes, and test 5174/LAN link normalization.
+Integration tests issue a ticket through real Hono/D1 with simulated email, reopen
+it repeatedly, and verify only one registration plus used/cancelled presentation.
+These are not browser tests of PNG canvas/downloads, F5, or mobile layout.
 
 ## Unit tests
 
@@ -77,6 +146,15 @@ time-constraint handling. Bootstrap fault injection verifies failed promotion
 removes the new user/credentials and permits retry. OpenAPI checks cover functional
 tags, bootstrap header security, admin list queries, and creation status codes.
 Email and analytics tests use a fixed UTC timestamp to verify Vietnam time output.
+
+Event browsing client integration tests bridge relative browser fetches to the
+real Worker and isolated D1. They verify list/detail DTO compatibility, nullable
+descriptions, millisecond timestamps, full capacity, empty lists, and detail 404s.
+Registration client tests exercise the actual Hono/D1 flow with simulated email,
+including duplicate email and event availability changes. Unit tests cover shared
+schema validation, optional phone omission, response validation, secret field
+redaction, network errors, and the per-form submission lock. These tests do not
+render the UI or verify browser history and responsive layout.
 
 API contract tests check direct resource/list responses, cancellation `204` with
 an empty body, compact error codes/details, malformed JSON, auth guards, API 404,

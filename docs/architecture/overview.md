@@ -16,12 +16,45 @@ compute platform targeted by this application. The backend is verified in the lo
 Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
 require separate run evidence.
 
-`src/react-app/main.tsx` mounts the minimal project shell. Its shadcn Badge, Card,
-and Button exercise the installed design foundation without fake business data.
-The “Check Worker” button fetches the existing Hono route in `src/worker/index.ts`,
-checks its `{"name":"Cloudflare"}` response, and announces success/failure in a live
-status region. This UI remains a connectivity baseline. The `/api/*` paths run the
-Worker before static assets, including document navigations to Swagger UI.
+`src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
+show a paginated list; `/events/:slug` shows event details. Native document links
+preserve browser history, reload, new tabs, and page context via `?page=` without a
+routing dependency. The existing SPA asset fallback serves these document URLs;
+`/api/*` continues to run the Worker before static assets.
+
+`src/react-app/features/events/` owns the local public DTO validation, same-origin
+API client, abortable request state, cards, feedback states, and pages. It consumes
+`{ events, pagination }` and direct event detail responses without changing shared
+contracts. Event dates use Unix milliseconds and display in `Asia/Ho_Chi_Minh`.
+The detail action opens `/events/:slug/register`. The registration module uses
+`registerEventSchema` and `POST /api/events/:id/register`, with a per-form
+synchronous submission lock. It maps validation and availability errors without
+changing backend rules. A `201` shows the attendee, event, ticket code, and private
+claim URL copy/download actions. Receipts stay only in component memory; the
+separate `rawToken` field is discarded, with no URL navigation, console logging,
+or browser storage of the receipt. Reloading requires the attendee to have saved
+the link. The success view can open a ticket in a separate tab, preserving the
+receipt; copy/save/open use the current application origin so local LAN access or
+Vite port fallback does not send the attendee back to a different host.
+The registration response has no delivery status, so UI does not claim email delivery.
+
+`/ticket/:ticketCode?token=...` loads the ticket page on demand and fetches
+`GET /api/tickets/:ticketCode?token=...` independently of registration memory.
+The local DTO validates the direct response and matching ticket code/token.
+Requests use no-store, no-referrer, omit credentials, and manual redirects;
+redirect responses fail rather than forwarding secrets to another location.
+An early HTML referrer policy protects asset requests and outbound navigation.
+This does not remove the secret URL from browser history or change server cache
+headers; no client analytics, token logging, browser storage, or external QR
+service is introduced.
+
+`features/tickets/ticket-qr.ts` encodes exactly `qrToken` (the check-in `rawToken`)
+using `qr`, without PII, event ID, ticket code, or URL. A medium ECC matrix with a
+four-module quiet zone is rasterized at integer module sizes, at least 768px
+square. The browser canvas produces a PNG; display and download share that exact
+data URL. Cancelled/used tickets and non-published events do not offer a usable
+QR or download. Staff check-in remains the authoritative status check; attendees
+can refresh the displayed status. No scanner/check-in API behavior changes.
 
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
@@ -91,8 +124,8 @@ are separate considerations; database access can add network latency. Record the
 actual database placement and query behavior during later evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
-Registration forms, ticket rendering, a mobile scanner, admin screens, and the
-analytics dashboard remain frontend work. Their integration must use the documented
+A mobile scanner, admin screens, and the analytics dashboard
+remain frontend work. Their integration must use the documented
 API contracts and shared types. Team approval of schema and shared contracts is a
 human review step; implementation and passing local tests do not imply approval.
 
