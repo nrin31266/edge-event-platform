@@ -269,8 +269,20 @@ The public frontend supports event browsing and attendee registration. Use the
 event detail action to open `/events/:slug/register`; it requires no attendee
 account. After registration, open the QR ticket or save the private link for
 `/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
-Use `/api/docs` or HTTP requests to
-try staff/admin accounts and backend flows; there is no staff/admin login UI yet.
+Open `/admin/login` for the internal login form. `/admin` requires an Admin
+session; Staff sees an access-denied screen and may sign out to switch accounts.
+The shell provides public-event navigation and logout; event management and
+analytics screens will follow later. `/api/docs` remains available for backend
+flows. Frontend auth uses the browser-managed HttpOnly session cookie, not the
+Swagger bearer credential.
+
+Use `pnpm dev --host localhost --port 5173 --strictPort`, then open
+`http://localhost:5173/admin/login`, matching the checked-in `BETTER_AUTH_URL`.
+A different port, `127.0.0.1`, or LAN IP is a different origin and can fail Better
+Auth's origin checks. Use an existing local account. If no Admin exists, follow
+the separately authorized bootstrap procedure below (the endpoint also works
+locally); the UI never seeds or creates accounts. Do not reset/seed an existing
+database merely to test login, and do not overwrite existing local secrets.
 
 | Email               | Password         | Role  |
 | ------------------- | ---------------- | ----- |

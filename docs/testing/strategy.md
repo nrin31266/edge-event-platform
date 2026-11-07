@@ -162,11 +162,61 @@ and safe unexpected failures. Fault injection distinguishes real duplicate email
 slug constraints from unrelated DB failures. Both demo scripts consume the same
 direct responses; Better Auth retains its native response/cookie/header behavior.
 
-The local-seed test alone applies the development fixture to an isolated D1
-database. It verifies both demo passwords through real Better Auth sign-in, role
+The local-seed and Admin auth client tests apply the development fixture to isolated D1
+databases. The local-seed test verifies both demo passwords through real Better Auth sign-in, role
 checks, session invalidation and reseeding without destroying edited events,
 registrations or counters. The shared migration setup does not seed accounts, so
 bootstrap tests still start without an admin. No local/remote user database is reset.
+
+Admin auth UI unit tests exercise shared form validation, duplicate submission,
+native Better Auth errors/network failures, session-null handling, expiry,
+Admin/Staff access and public-route isolation. Client integration tests use the
+installed Better Auth React client against the Worker with an isolated fixture
+database and a test cookie jar. They cover sign-in, a fresh client restoring the
+cookie, Staff denial, server-side expiry and logout. A separate controlled HTTP
+transport verifies that the real client preserves `401` and
+`INVALID_EMAIL_OR_PASSWORD`, the frontend displays its Vietnamese credential error,
+and `200 null` remains anonymous. These tests do not render React components or
+automate browser history/mobile layout.
+
+Wrong-password coverage is split at the HTTP boundary. The `auth-http` Vitest
+project runs `test/runtime/admin-auth-http.test.ts` in a Node test runner, but the
+actual backend runs as a bundled Cloudflare Worker via the installed Wrangler
+`createTestHarness`. It uses the real Hono routes, Better Auth and D1 adapter,
+existing migrations and development fixture in ephemeral D1. It asserts HTTP
+`401`, native error code, no session cookie, `get-session` returning `200 null`,
+and zero session records. A correct-password control prevents a broken fixture
+or an always-401 endpoint from passing. Teardown closes the Worker, checks captured
+runtime error logs and removes only the test's temporary directory. The temporary
+root has no developer secret files; only test credentials are configured. No
+developer database is seeded or reset. `pnpm test:integration` and `pnpm check`
+automatically run both Vitest projects.
+
+This separation addresses a demonstrated test-environment difference: the original
+same-context Workers test passes its HTTP assertions but reports an additional
+unhandled `APIError` with Better Auth 1.7.15; the bundled Worker returns the same
+native error without a runtime error. Earlier direct API calls, including
+`asResponse: true` and awaited `.rejects`, also reproduced the extra rejection,
+while minimal timer/scrypt/AsyncLocalStorage diagnostics did not. The exact internal
+Promise remains unidentified. Cloudflare documents that
+[`exports.default.fetch()` shares the test runner context and Vite module resolution](https://developers.cloudflare.com/workers/testing/vitest-integration/write-your-first-test/#integration-tests),
+whereas a separately bundled Worker uses normal Workers resolution. The regression
+now runs in that separate environment; no global rejection handler, ignored errors,
+skips, dependency upgrade or backend auth change is used. All other Worker/D1
+integration tests retain the existing Workers test runner.
+
+For Chrome smoke testing, use the matching local origin from
+[development setup](../development/setup.md). Open `/admin` while signed out and
+confirm it reaches `/admin/login` without dashboard content. Try blank fields,
+invalid email, a short password and wrong credentials, toggle password visibility,
+then sign in with an existing Admin. Check the displayed identity, F5, direct
+navigation, Back/Forward, opening login while authenticated and logout followed
+by Back. Repeat with Staff and confirm denial, not dashboard content. Use DevTools
+offline/request blocking to check session and login errors/retry, and slow the
+sign-in request to verify repeated clicks/Enter create one POST. Check mobile
+menu/keyboard focus at 375px and desktop layout. Confirm `/events`, registration
+and saved ticket URLs still work. Do not seed/bootstrap/reset a contributor's DB
+to perform this smoke test; unavailable local credentials remain a manual gap.
 
 For a local Swagger smoke check, open `/api/docs` and confirm nine expanded groups
 with operation details collapsed,

@@ -15,7 +15,7 @@ export default defineConfig(async () => {
     path.join(import.meta.dirname, "scripts/fixtures"),
   );
 
-  return {
+  const workers = {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.json" },
@@ -33,8 +33,27 @@ export default defineConfig(async () => {
       }),
     ],
     test: {
+      name: "workers",
       include: ["test/**/*.test.ts"],
+      exclude: ["test/runtime/**"],
       setupFiles: ["./test/apply-migrations.ts"],
+    },
+  };
+
+  return {
+    test: {
+      projects: [
+        workers,
+        {
+          test: {
+            name: "auth-http",
+            environment: "node",
+            include: ["test/runtime/**/*.test.ts"],
+            hookTimeout: 60_000,
+            testTimeout: 30_000,
+          },
+        },
+      ],
     },
   };
 });

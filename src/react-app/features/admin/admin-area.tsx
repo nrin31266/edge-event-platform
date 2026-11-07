@@ -1,0 +1,153 @@
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { getAdminAccess, sessionExpiresAt } from "./access";
+import { authClient } from "./auth-client";
+import { DashboardShell } from "./dashboard-shell";
+import { LoginPage } from "./login-page";
+import { LogoutButton } from "./logout-button";
+
+function SessionLoading() {
+  return (
+    <main
+      id="main-content"
+      className="flex min-h-svh items-center justify-center gap-3 px-5"
+      role="status"
+    >
+      <Spinner aria-hidden="true" />
+      <p>Đang kiểm tra phiên đăng nhập…</p>
+    </main>
+  );
+}
+
+export function AdminArea({ route }: { route: "login" | "dashboard" }) {
+  const query = authClient.useSession();
+  const { refetch } = query;
+  const [restoring, setRestoring] = useState(false);
+  const [, tick] = useState(0);
+  const expiresAt = sessionExpiresAt(query.data);
+  const access = getAdminAccess(query);
+  const redirect =
+    access.kind === "admin" && route === "login"
+      ? "/admin"
+      : access.kind === "anonymous" && route === "dashboard"
+        ? "/admin/login"
+        : null;
+
+  useEffect(() => {
+    document.title =
+      route === "login"
+        ? "Đăng nhập quản trị | Edge Event"
+        : "Dashboard | Edge Event";
+  }, [route]);
+  useEffect(() => {
+    if (redirect && !restoring) window.location.replace(redirect);
+  }, [redirect, restoring]);
+  useEffect(() => {
+    if (expiresAt === null || expiresAt <= Date.now()) return;
+    const timer = window.setTimeout(
+      () => {
+        tick((value) => value + 1);
+        void refetch();
+      },
+      Math.min(expiresAt - Date.now() + 1, 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, refetch]);
+  useEffect(() => {
+    // Hide protected content before a back/forward-cache snapshot is taken.
+    const hide = () => flushSync(() => setRestoring(true));
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) void refetch().finally(() => setRestoring(false));
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+    };
+  }, [refetch]);
+
+  if (restoring || access.kind === "loading" || redirect)
+    return <SessionLoading />;
+  if (access.kind === "admin") return <DashboardShell user={access.user} />;
+  return (
+    <div className="flex min-h-svh flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only fixed left-4 top-4 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only"
+      >
+        Đến nội dung chính
+      </a>
+      <header className="border-b px-5 py-5 sm:px-8">
+        <a
+          href="/events"
+          className="mx-auto flex max-w-6xl items-center gap-3 rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <RiCalendarEventLine
+            aria-hidden="true"
+            className="size-6 text-primary"
+          />
+          Edge Event Platform
+        </a>
+      </header>
+      {access.kind === "anonymous" ? (
+        <LoginPage
+          onSuccess={() => {
+            void refetch();
+          }}
+        />
+      ) : (
+        <main
+          id="main-content"
+          className="mx-auto flex w-full max-w-xl flex-1 flex-col items-start justify-center gap-6 px-5 py-12"
+        >
+          <RiShieldKeyholeLine
+            aria-hidden="true"
+            className="size-10 text-primary"
+          />
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {access.kind === "forbidden"
+              ? "Bạn chưa có quyền quản trị"
+              : "Chưa thể kiểm tra phiên"}
+          </h1>
+          <Alert variant={access.kind === "error" ? "destructive" : "default"}>
+            <AlertTitle>
+              {access.kind === "forbidden"
+                ? "Tài khoản Staff"
+                : "Kết nối chưa hoàn tất"}
+            </AlertTitle>
+            <AlertDescription>
+              {access.kind === "forbidden"
+                ? `Bạn đang đăng nhập bằng ${access.user.email}. Dashboard chỉ dành cho Admin. Bạn có thể đăng xuất để dùng tài khoản khác.`
+                : "Vui lòng kiểm tra kết nối và thử lại. Nội dung quản trị sẽ chỉ hiển thị sau khi phiên được xác minh."}
+            </AlertDescription>
+          </Alert>
+          <div className="flex flex-wrap gap-3">
+            {access.kind === "error" ? (
+              <Button
+                onClick={() => {
+                  void refetch();
+                }}
+              >
+                Thử lại
+              </Button>
+            ) : (
+              <LogoutButton />
+            )}
+            <Button
+              variant="ghost"
+              nativeButton={false}
+              render={<a href="/events" />}
+            >
+              Về trang sự kiện
+            </Button>
+          </div>
+        </main>
+      )}
+    </div>
+  );
+}

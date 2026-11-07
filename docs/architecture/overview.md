@@ -56,6 +56,19 @@ data URL. Cancelled/used tickets and non-published events do not offer a usable
 QR or download. Staff check-in remains the authoritative status check; attendees
 can refresh the displayed status. No scanner/check-in API behavior changes.
 
+`features/admin/` owns the lazy-loaded `/admin/login` and `/admin` frontend.
+The existing Better Auth React client calls same-origin `/api/auth` with cookies:
+`signIn.email`, `useSession`/`get-session`, and `signOut`. No browser token or
+credential persistence is added. Native auth errors are mapped separately from
+the business API error envelope. `200 null` is anonymous; only a validated,
+unexpired Admin session renders the shell. Loading, revalidation and errors hide
+protected content; Staff sees a denial with logout instead of a nonexistent Staff
+route. Sessions revalidate on focus, every minute and at expiration. Document
+navigation preserves reload/history; a back/forward-cache restore rechecks the
+session before showing the shell. Frontend guards serve UX; server middleware
+remains authoritative. The responsive sidebar contains only Dashboard and public
+events. Event management and analytics screens are not implemented by this shell.
+
 `vite.config.ts` combines React, Tailwind v4, and the Cloudflare plugin. Development
 uses Vite with the local Workers runtime; production builds emit `dist/client/`
 and `dist/edge_event_platform/`. Wrangler consumes the build-generated config.
