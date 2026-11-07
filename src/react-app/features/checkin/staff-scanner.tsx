@@ -1,4 +1,11 @@
-import { lazy, Suspense, useCallback, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -21,11 +28,23 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [result, setResult] = useState<ScanFeedback | null>(null);
   const inFlight = useRef(false);
+  const lifecycle = useRef({ active: false });
   const pending = result?.kind === "pending";
+
+  useEffect(() => {
+    const lifetime = { active: true };
+    lifecycle.current = lifetime;
+    inFlight.current = false;
+    return () => {
+      lifetime.active = false;
+    };
+  }, []);
 
   const submit = useCallback(
     async (raw: string) => {
-      if (inFlight.current) return;
+      // Capture this mount's lifetime, including across Strict Mode effect restarts.
+      const lifetime = lifecycle.current;
+      if (!lifetime.active || inFlight.current) return;
       setCameraOpen(false);
       setPayload("");
       const scan = parseScan(eventId, raw);
@@ -41,8 +60,10 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
       setResult({ kind: "pending" });
       try {
         const response = await postJson<CheckinResult>("/api/check-in", scan);
+        if (!lifetime.active) return;
         setResult({ kind: "success", ...response });
       } catch (error) {
+        if (!lifetime.active) return;
         if (error instanceof RequestError && error.status === 401) {
           onExpired();
           return;
@@ -55,7 +76,7 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
               : "Không thể kết nối máy chủ. Hãy thử lại.",
         });
       } finally {
-        inFlight.current = false;
+        if (lifetime.active) inFlight.current = false;
       }
     },
     [eventId, onExpired],
