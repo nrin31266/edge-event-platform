@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { and, eq, asc } from "drizzle-orm";
-import { assignStaffSchema } from "../../shared/schemas/event";
-import { getDb, eventStaff, events, users } from "../db";
-import { apiError, parseJson } from "../utils/http";
-import type { AppEnv } from "../types";
+import { assignStaffSchema } from "../../../shared/schemas/event";
+import { getDb, eventStaff, events, users } from "../../db";
+import { apiError, parseJson } from "../../utils/http";
+import type { AppEnv } from "../../types";
 
 // Mounted below the Admin authentication/role middleware.
 export const assignmentRoutes = new Hono<AppEnv>();

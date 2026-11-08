@@ -7,7 +7,7 @@ import { StaffScanner } from "../../src/react-app/features/checkin/staff-scanner
 import { AdminMutationAccess } from "../../src/react-app/features/admin/mutation-access";
 import { TicketPage } from "../../src/react-app/features/tickets/ticket-page";
 import { AdminEventForm } from "../../src/react-app/features/admin/events/event-form";
-import { useAdminRequest } from "../../src/react-app/features/admin/events/use-admin-request";
+import { useAdminRequest } from "../../src/react-app/features/admin/use-admin-request";
 
 vi.mock(
   "../../src/react-app/features/admin/events/api",

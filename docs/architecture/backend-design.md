@@ -577,7 +577,7 @@ trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được
 #### [PUBLIC] `GET /api/events`
 
 - **Mô tả:** Lấy danh sách sự kiện mở đăng ký (`status = 'published'`).
-- **Query:** `?page=1&limit=10&q=...&time=all|upcoming|ongoing|past`. `q` tìm literal tên/địa điểm (trim, tối đa 100 ký tự). Lọc trước khi đếm/phân trang; `%`, `_`, `\` được escape và mọi giá trị được bind. Filter không hợp lệ trả `400`. Mặc định giữ thứ tự start giảm dần; upcoming/ongoing tăng dần.
+- **Query:** `?page=1&limit=10&q=...&time=all|upcoming|ongoing|past`. `q` tìm literal tên/địa điểm (trim, tối đa 100 ký tự). Lọc trước khi đếm/phân trang bằng `instr(lower(column), lower(q))`; `%`, `_`, `\` là ký tự thường và mọi giá trị được bind. Giữ hành vi phân biệt hoa/thường của SQLite: không phân biệt ASCII, phân biệt ký tự ngoài ASCII. Không tạo pattern `LIKE` để tránh [giới hạn 50 byte của D1](https://developers.cloudflare.com/d1/platform/limits/). Filter không hợp lệ trả `400`. Mặc định giữ thứ tự start giảm dần; upcoming/ongoing tăng dần.
 - **Response (200 OK):**
 
 ```json

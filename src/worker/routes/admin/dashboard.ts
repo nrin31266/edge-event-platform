@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { and, asc, desc, eq, gt } from "drizzle-orm";
-import { getDb, events } from "../db";
-import type { AppEnv } from "../types";
+import { getDb, events } from "../../db";
+import type { AppEnv } from "../../types";
 
 export const dashboardRoutes = new Hono<AppEnv>();
 dashboardRoutes.get("/dashboard", async (c) => {

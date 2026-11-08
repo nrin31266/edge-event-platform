@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { AdminEventApiError } from "./api";
+import { AdminApiError } from "./api";
 
 export type AdminRequestState<T> =
   | { status: "loading" }
   | { status: "success"; data: T }
-  | { status: "error"; error: AdminEventApiError };
+  | { status: "error"; error: AdminApiError };
 
 export async function runAdminRequest<T>(
   load: (signal: AbortSignal) => Promise<T>,
@@ -19,10 +19,7 @@ export async function runAdminRequest<T>(
     if (!signal.aborted)
       publish({
         status: "error",
-        error:
-          cause instanceof AdminEventApiError
-            ? cause
-            : new AdminEventApiError(0),
+        error: cause instanceof AdminApiError ? cause : new AdminApiError(0),
       });
   }
 }

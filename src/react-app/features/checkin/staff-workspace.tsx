@@ -1,4 +1,4 @@
-import { useAdminRequest } from "../admin/events/use-admin-request";
+import { useAdminRequest } from "../admin/use-admin-request";
 import { RefreshButton } from "@/components/refresh-button";
 import { Link, Form } from "react-router";
 import { useCallback, useState } from "react";
@@ -22,11 +22,7 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
-import {
-  AdminLoading,
-  AdminEmpty,
-  AdminPagination,
-} from "../admin/events/event-ui";
+import { AdminLoading, AdminEmpty, AdminPagination } from "../admin/admin-ui";
 import { eventSchema, paginationSchema } from "../admin/events/api";
 import { createAdminRequest, AdminApiError } from "../admin/api";
 import { formatEventDate, formatEventTime } from "../events/format";

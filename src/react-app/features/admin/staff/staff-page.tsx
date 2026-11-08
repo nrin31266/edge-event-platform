@@ -24,8 +24,8 @@ import {
   AdminHeading,
   AdminLoading,
   AdminRequestError,
-} from "../events/event-ui";
-import { useAdminRequest } from "../events/use-admin-request";
+} from "../admin-ui";
+import { useAdminRequest } from "../use-admin-request";
 import { adminStaffApi, type StaffAccount } from "./api";
 import { StaffForm } from "./staff-form";
 

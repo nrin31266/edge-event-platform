@@ -198,7 +198,8 @@ export function EventListPage({ page }: { page: number }) {
                     : "Chưa có sự kiện được công bố"
                 }
                 description="Các sự kiện mới sẽ xuất hiện tại đây. Bạn có thể quay lại sau hoặc tải lại danh sách."
-                href="/events"
+                href={query || time !== "all" ? "/events" : undefined}
+                onAction={query || time !== "all" ? undefined : retry}
                 action={
                   query || time !== "all" ? "Xóa bộ lọc" : "Tải lại danh sách"
                 }

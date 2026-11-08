@@ -1,5 +1,5 @@
 import { WorkspaceLoading } from "@/components/workspace-loading";
-import { AdminLoading } from "../admin/events/event-ui";
+import { AdminLoading } from "../admin/admin-ui";
 import { Link } from "react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";

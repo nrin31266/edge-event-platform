@@ -2,7 +2,7 @@ import { AdminEventList } from "./event-list";
 import { AdminEventDetail } from "./event-detail";
 import { AdminRegistrations } from "./registrations-page";
 import { AdminEventForm } from "./event-form";
-import { AdminHeading } from "./event-ui";
+import { AdminHeading } from "../admin-ui";
 import { parseAdminEventRoute } from "./navigation";
 
 export function EventManagement() {
@@ -23,7 +23,7 @@ export function EventManagement() {
     );
   return (
     <AdminEventDetail
-      key={route.id}
+      key={`${route.id}:${route.kind}`}
       id={route.id}
       edit={route.kind === "edit"}
       staff={route.kind === "staff"}

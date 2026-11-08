@@ -165,6 +165,11 @@ schema validation, optional phone omission, response validation, secret field
 redaction, network errors, and the per-form submission lock. These tests do not
 render the UI or verify browser history and responsive layout.
 
+An Admin route-composition regression exercises all twelve endpoints across
+Dashboard, events, registrations, analytics, assignments and Staff management.
+It requires `401 UNAUTHENTICATED` without a session and `403 FORBIDDEN` for Staff,
+so moving handlers into child routers must retain the parent Admin guard.
+
 API contract tests check direct resource/list responses, cancellation `204` with
 an empty body, compact error codes/details, malformed JSON, auth guards, API 404,
 and safe unexpected failures. Fault injection distinguishes real duplicate email/
@@ -501,7 +506,8 @@ correct session cookie name for HTTP/HTTPS auth environments.
 ## Event workspace regression and smoke
 
 `workspace-contracts` verifies optional/generated/legacy slugs, image removal and
-invalid schemes, many-to-many assignments, literal LIKE filters and pagination,
+invalid schemes, many-to-many assignments, literal substring filters (including
+long ASCII, Vietnamese and wildcard characters) and pagination,
 Dashboard totals across more than a page without join multiplication, end-time
 registration denial, and assignment revocation just before the real D1 check-in
 batch. Existing lifecycle tests retain concurrency and audit rollback coverage.
@@ -509,6 +515,10 @@ batch. Existing lifecycle tests retain concurrency and audit rollback coverage.
 check-in responses and ticket cancellation; Staff lifecycle tests retain expiry
 and late-request ownership. Admin revalidation tests retain dirty/pending form
 ownership through temporary session errors.
+
+`workspace-navigation` exercises save/view/reedit with fresh event data,
+registration filter reset and Back/Forward controls, and retrying an empty public
+catalog through actual components and client navigation.
 
 For a complete local smoke, use temporary D1 persistence and test-only auth vars
 with an empty BREVO_API_KEY. Never reset a contributor DB or send live email for

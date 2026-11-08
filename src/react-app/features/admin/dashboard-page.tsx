@@ -26,14 +26,14 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { fetchDashboard } from "./dashboard-api";
-import { useAdminRequest } from "./events/use-admin-request";
+import { useAdminRequest } from "./use-admin-request";
 import { RefreshButton } from "@/components/refresh-button";
 import {
   AdminHeading,
   AdminLoading,
   AdminRequestError,
   AdminEmpty,
-} from "./events/event-ui";
+} from "./admin-ui";
 import {
   formatEventDate,
   formatEventTime,

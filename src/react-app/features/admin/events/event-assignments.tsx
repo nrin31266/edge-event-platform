@@ -31,8 +31,8 @@ import {
 import { createAdminRequest, AdminApiError } from "../api";
 import { adminStaffApi } from "../staff/api";
 import { AdminMutationAccess } from "../mutation-access";
-import { useAdminRequest } from "./use-admin-request";
-import { AdminLoading, AdminRequestError } from "./event-ui";
+import { useAdminRequest } from "../use-admin-request";
+import { AdminLoading, AdminRequestError } from "../admin-ui";
 
 const rosterSchema = z.array(
   z.object({

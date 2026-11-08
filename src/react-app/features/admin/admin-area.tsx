@@ -13,7 +13,7 @@ import { DashboardShell } from "./dashboard-shell";
 import { LoginPage } from "./login-page";
 import { LogoutButton } from "./logout-button";
 import { StaffManagementPage } from "./staff/staff-page";
-import { AdminLoading } from "./events/event-ui";
+import { AdminLoading } from "./admin-ui";
 import { DashboardPage } from "./dashboard-page";
 import { loginHref, roleDestination } from "./login-navigation";
 

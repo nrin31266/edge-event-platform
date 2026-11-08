@@ -1,358 +1,603 @@
-# Development setup
+# Hướng dẫn phát triển và deploy
 
-## Runtime and installation
+<a id="runtime-and-installation"></a>
 
-Use Node **24.19.0**, the working version declared in the sole Node version file,
-`.node-version`. Select it through your preferred version manager; for example,
-`fnm use` reads this file when fnm is installed. Do not add competing version files.
-Use pnpm **11.22.0**, pinned by `package.json#packageManager`.
-If pnpm is missing, follow its [official installation guide](https://pnpm.io/installation)
-and select the pinned version. Do not create npm/Yarn lockfiles.
+## Cài Node và pnpm
 
-```bash
-node --version
-pnpm --version
-```
+Dự án dùng **Node 24.19.0** theo `.node-version` và **pnpm 11.22.0** theo
+`package.json#packageManager`. Giữ một file phiên bản Node và một pnpm lockfile;
+không tạo thêm `package-lock.json` hoặc `yarn.lock`.
 
-Expect `v24.19.0` and `11.22.0`. Accept the project lead's GitHub collaborator
-invitation before cloning this private repository. GitHub access is separate from
-Cloudflare access.
+Chấp nhận lời mời cộng tác GitHub của trưởng nhóm trước khi clone repo private.
+Quyền GitHub và quyền Cloudflare là hai quyền riêng.
 
 ```bash
 git clone https://github.com/nrin31266/edge-event-platform.git
 cd edge-event-platform
+```
+
+**1. Chọn đúng Node bằng nvm.** Nếu chưa có nvm, cài theo
+[hướng dẫn chính thức](https://github.com/nvm-sh/nvm#installing-and-updating),
+mở lại terminal rồi chạy trong thư mục dự án:
+
+```bash
+nvm install "$(cat .node-version)"
+nvm use "$(cat .node-version)"
+node --version
+```
+
+Kết quả cần là `v24.19.0`. nvm không tự đọc `.node-version`, nên truyền phiên bản
+từ file vào lệnh như trên; không cần tạo thêm `.nvmrc`.
+Chạy lại `nvm use "$(cat .node-version)"` khi mở terminal mới để làm việc với repo.
+
+**2. Bật pnpm.** Nếu Node trên máy có Corepack:
+
+```bash
+corepack enable pnpm
+pnpm --version
+```
+
+Corepack đọc `packageManager` trong repo để chọn pnpm **11.22.0**.
+Lần đầu có thể cần mạng để tải phiên bản đó. Nếu báo `corepack: command not found`,
+cài đúng pnpm bằng npm rồi kiểm tra lại:
+
+```bash
+npm install --global pnpm@11.22.0
+pnpm --version
+```
+
+Chỉ cần một trong hai cách trên. Nếu `pnpm --version` đã đúng thì bỏ qua bước này.
+`corepack use pnpm@...` dùng để đổi phiên bản khai báo cho dự án; repo đã khai báo
+sẵn nên không cần chạy lại. Nếu báo lỗi quyền khi cài global, dùng Node do trình
+quản lý phiên bản của người dùng cài và kiểm tra `PATH` trước khi thử lại.
+
+**3. Cài dependency và cấu hình local.**
+
+```bash
 pnpm install --frozen-lockfile
+cp .dev.vars.example .dev.vars
+```
+
+Chỉ copy `.dev.vars` lần đầu; giữ file và giá trị hiện có nếu đã cấu hình.
+Sửa giá trị theo [hướng dẫn biến môi trường](#environment-and-secrets), rồi chạy:
+
+```bash
 pnpm check
+pnpm db:migrate:local
 pnpm dev
 ```
 
-Before `pnpm dev`, follow [environment setup](#environment-and-secrets) and prepare
-local D1 when business data is needed. Open the Vite URL printed in the terminal,
-normally [localhost:5173](http://localhost:5173). Local development and verification
-do not require Cloudflare login or remote resources.
-Open `/events` to browse published events, then select a card for `/events/:slug`.
-The UI fetches the public Worker APIs and displays an error with retry if the
-request fails. An empty database with migrations applied shows the empty state;
-a database without the `events` table returns an API error. Follow the
-[smoke procedure](../testing/strategy.md#local-browser-smoke-procedure) for details.
-The existing `GET /api/` health endpoint remains available for terminal checks.
+Local không cần đăng nhập Cloudflare. Mở URL Vite in ra, thường là
+[localhost:5173](http://localhost:5173). `/events` hiển thị sự kiện đã publish;
+`/api/` là health endpoint và `/api/docs` là Swagger UI.
+Database đã migrate nhưng chưa có sự kiện sẽ hiển thị danh sách trống.
+Nếu chưa có bảng `events`, API sẽ báo lỗi. Muốn có dữ liệu mẫu và tài khoản demo,
+xem [demo local](#local-demo-accounts).
 
-New frontend copy/save/open actions keep ticket links on the origin currently
-open in the browser, including a LAN address or Vite port 5174. The backend still
-builds email links from `APP_URL`; existing saved/email links with the wrong host
-or port are not repaired automatically. Choose a stable reachable local address,
-start Vite with `pnpm dev --host 0.0.0.0` for a trusted LAN, and keep intended
-`APP_URL`/auth origins consistent when configuring the environment. A phone's
-`localhost` refers to the phone, not the development machine. Follow the explicit
-[local auth origin setup](#admin-login-over-local-wi-fi) for Admin login; never
-share a live ticket URL in issues, screenshots, or logs.
+**Nếu pnpm không cho chạy script cài dependency:** phân biệt với lỗi chưa cài pnpm.
+`ERR_PNPM_IGNORED_BUILDS` là yêu cầu duyệt build script của dependency.
+Repo đã có `allowBuilds` cho `esbuild` và `workerd` trong `pnpm-workspace.yaml`.
+Nếu lỗi vẫn xuất hiện, kiểm tra đúng pnpm 11.22.0 và file cấu hình này trước.
+Khi thêm dependency mới có build script cần thiết, duyệt đúng package bằng:
 
+```bash
+pnpm approve-builds
+```
 
-## Editor
+Lệnh mở danh sách để chọn và cập nhật chính sách trong `pnpm-workspace.yaml`.
+Kiểm tra diff trước khi commit; không duyệt tất cả chỉ để bỏ qua lỗi.
+Tham khảo [cài pnpm](https://pnpm.io/installation),
+[Corepack](https://github.com/nodejs/corepack#readme) và
+[duyệt build script](https://pnpm.io/cli/approve-builds).
 
-VS Code-compatible editors should install the workspace-recommended
-`bradlc.vscode-tailwindcss` extension. Workspace settings associate CSS files with
-its Tailwind CSS language mode so v4 syntax such as `source()`, `@theme`, and
-`@custom-variant` is understood. Install the recommended extension and reload the
-editor window if these directives are flagged by the standard CSS language service.
+Link vé do frontend copy/lưu/mở dùng origin đang mở trong trình duyệt, kể cả địa chỉ
+LAN hoặc port 5174. Link trong email vẫn lấy từ `APP_URL`; link đã gửi không tự sửa.
+Muốn dùng điện thoại, chọn địa chỉ LAN ổn định và cấu hình URL phù hợp.
+`localhost` trên điện thoại trỏ về chính điện thoại.
+Xem [đăng nhập qua Wi-Fi](#admin-login-over-local-wi-fi) và
+[quy trình smoke test](../testing/strategy.md#local-browser-smoke-procedure).
+Không đưa link vé thật vào issue, ảnh chụp hoặc log.
 
-## Commands and quality gate
+<a id="editor"></a>
 
-| Command                 | Behavior                                                                   |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `pnpm format`           | Apply Biome formatting to supported source/config/docs                     |
-| `pnpm format:check`     | Non-mutating formatting check                                              |
-| `pnpm lint`             | Non-mutating Biome lint; warnings fail                                     |
-| `pnpm typecheck`        | Check frontend, Vite config, and Worker projects with `tsc -b`             |
-| `pnpm build`            | Vite production client and Worker builds, without another typecheck        |
-| `pnpm check`            | Format → lint → typecheck → tooling tests → Worker tests → build → dry run |
-| `pnpm cf-typegen`       | Regenerate `worker-configuration.d.ts` from Wrangler config                |
-| `pnpm db:prepare:local` | Reset local D1 state, apply migrations, and load development seed data     |
-| `pnpm test:integration` | Run Worker/D1 integration tests locally                                    |
-| `pnpm test:tooling`     | Verify the local D1 reset helper against temporary test directories        |
-| `pnpm test:demo`        | Run the local API smoke test; requires `pnpm dev` and seeded D1            |
-| `pnpm preview`          | Build and start the local production preview                               |
-| `pnpm deploy`           | Deploy the last build; staging must be selected at build time              |
+## Cấu hình editor
 
-TypeScript build mode may update ignored incremental caches in `node_modules/.tmp`;
-it does not emit application JavaScript. All three projects retain strict checks.
-Run the full gate before a major PR. Use affected checks for routine edits as
-specified in `AGENTS.md`. `pnpm build` alone is not a typecheck or full quality gate.
+Với VS Code hoặc editor tương thích, cài extension được workspace đề xuất:
+`bradlc.vscode-tailwindcss`. Workspace dùng chế độ Tailwind CSS để hiểu cú pháp v4
+như `source()`, `@theme` và `@custom-variant`. Nếu editor gạch lỗi các directive này,
+cài extension rồi reload cửa sổ editor.
 
-Build output lives in `dist/client/` and `dist/edge_event_platform/`. The Cloudflare
-plugin writes a redirected Wrangler config for the built Worker. Change source
-`wrangler.json`, never `dist/` config. Preserve existing compatibility settings
-unless a separate task justifies and verifies a change.
+<a id="commands-and-quality-gate"></a>
 
-After adding/renaming bindings, run `pnpm cf-typegen`, inspect the generated diff,
-and run `pnpm typecheck`. Do not hand-edit generated types for linting.
-The current Worker uses a `DB` D1 binding. Its schema and migrations are described
-in [database schema](../architecture/database-schema.md).
+## Các lệnh thường dùng và quality gate
 
-## Biome compatibility
+| Lệnh                    | Chức năng                                     |
+| ----------------------- | --------------------------------------------- |
+| `pnpm format`           | Áp dụng định dạng Biome                       |
+| `pnpm format:check`     | Kiểm tra định dạng, không sửa file            |
+| `pnpm lint`             | Kiểm tra lint; warning cũng làm lệnh thất bại |
+| `pnpm typecheck`        | Kiểm tra types của frontend, Vite và Worker   |
+| `pnpm build`            | Build frontend và Worker; không typecheck     |
+| `pnpm check`            | Format, lint, types, tests, build và dry run  |
+| `pnpm cf-typegen`       | Tạo lại types cho Worker binding              |
+| `pnpm db:prepare:local` | Xóa D1 local, migrate và seed lại             |
+| `pnpm test:integration` | Chạy integration test với Worker/D1 local     |
+| `pnpm test:tooling`     | Kiểm tra script reset D1 local                |
+| `pnpm test:demo`        | Smoke test; cần dev server và dữ liệu demo    |
+| `pnpm preview`          | Build và chạy production preview trên máy     |
+| `pnpm deploy`           | Deploy bản build gần nhất                     |
 
-Biome 2.6.4 is pinned and replaces ESLint. Formatting uses two spaces and LF.
-Tailwind v4 directives and comments in Wrangler/TypeScript JSON configs are
-supported explicitly. Markdown and YAML formatting are enabled. The formatter
-excludes dependencies, builds, Wrangler local state, generated Worker declarations,
-the package-manager lockfile, vendored skills, and duplicate symlink paths.
-The editor config handles plain text conventions; no second formatter is installed.
+TypeScript build mode có thể cập nhật cache trong `node_modules/.tmp`, không xuất
+JavaScript của ứng dụng. Cả ba TypeScript project đều giữ strict checks.
+Chạy `pnpm check` trước PR lớn; thay đổi nhỏ dùng các kiểm tra phù hợp theo
+`AGENTS.md`. `pnpm build` riêng lẻ không thay thế typecheck hoặc quality gate.
 
-The initial migration formats the existing UI collection and converts type-only
-imports. These scoped lint exceptions preserve upstream primitive contracts:
+Build nằm trong `dist/client/` và `dist/edge_event_platform/`.
+Cloudflare Vite plugin tạo cấu hình Wrangler cho bản build.
+Chỉ sửa `wrangler.json` nguồn, không sửa cấu hình trong `dist/`.
+Giữ compatibility settings hiện có trừ khi có thay đổi riêng đã được kiểm chứng.
 
-| Scope / rule                                               | Reason                                                                                                                                                                                                                 |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| UI collection / `useSemanticElements`                      | Polymorphic/composable wrappers intentionally use ARIA roles on div/span elements; replacing them changes element/ref contracts                                                                                        |
-| Breadcrumb / `useFocusableInteractive`                     | The current-page link is explicitly disabled, not an actionable navigation target                                                                                                                                      |
-| Label / `noLabelWithoutControl`                            | The wrapper forwards children and `htmlFor`; association is supplied by its caller                                                                                                                                     |
-| Input group / `useKeyWithClickEvents`                      | Addon clicks only focus the associated input; keyboard users can already Tab to the input                                                                                                                              |
-| Code block / `noNoninteractiveTabindex`                    | Focus enables keyboard scrolling of the overflow container                                                                                                                                                             |
-| Calendar / `noComponentHookFactories`                      | Preserve the existing DayPicker component adapter rather than redesign the unused primitive during tooling migration; inline component identities may remount on rerender and must be reviewed before product adoption |
-| Chart, slider, code block, highlighter / `noArrayIndexKey` | Existing positional presentation slots have no persisted row state; reassess if interactive/reorderable state is added                                                                                                 |
-| Sidebar / `noDocumentCookie`                               | Existing non-sensitive sidebar preference uses the broadly supported cookie API, not authentication                                                                                                                    |
+Sau khi thêm hoặc đổi tên binding, chạy `pnpm cf-typegen`, xem diff được sinh ra
+và chạy `pnpm typecheck`. Không sửa tay types được sinh tự động để né lỗi tooling.
+Worker dùng binding D1 tên `DB`; xem schema và migration tại
+[tài liệu database](../architecture/database-schema.md).
 
-Other recommended rules remain active, including hook dependency and security
-rules. The root element assertion is justified locally by `index.html`.
-Small migration cleanups remove redundant roles/dependencies, use stable field-error
-message keys, and render chart CSS as style text rather than injected HTML.
-Do not pass untrusted values into chart style configuration.
-These exceptions are compatibility decisions, not proof that every unused primitive
-has undergone a behavioral/accessibility audit. Review touched primitives in feature work.
+<a id="biome-compatibility"></a>
 
-## Environment and secrets
+## Quy ước Biome
 
-Copy `.dev.vars.example` to the ignored `.dev.vars` for local development. Use a
-local-only Better Auth secret of at least 32 characters and a local bootstrap
-token; the example contains placeholders, not working credentials. An empty
-`BREVO_API_KEY` uses simulated email delivery and is the example's default.
-For real delivery, follow [ticket email setup](#ticket-email-with-brevo).
-`pnpm check` supplies test-only values for Worker tests. No Cloudflare login is
-required. `.dev.vars*` and `.env*` are ignored except safe examples.
+Dự án cố định Biome 2.6.4 thay cho ESLint, dùng hai dấu cách và xuống dòng LF.
+Biome hỗ trợ Tailwind v4, comment trong cấu hình JSON của Wrangler/TypeScript,
+Markdown và YAML. Formatter bỏ qua dependency, build, trạng thái Wrangler local,
+Worker declarations tự sinh, lockfile, skill được vendored và đường dẫn symlink
+trùng lặp. Editor dùng `.editorconfig`; không cài formatter thứ hai.
 
-`pnpm db:prepare:local` resets the local D1 state, applies migrations, and loads
-development fixtures. It removes existing local D1 data, so use it only when a
-reset is intended. For an existing database, `pnpm db:migrate:local` applies
-migrations without resetting data. Never apply local fixtures to remote D1.
+Các ngoại lệ lint có phạm vi cụ thể để giữ contract của UI primitives:
 
-Worker secrets stay server-side. Never put secrets in `VITE_*`, which Vite embeds
-in the browser bundle. Do not commit credentials, personal account identifiers,
-local database state, or populated environment files. Real deployed secrets must
-be configured through a separately authorized Cloudflare workflow.
+- UI collection, `useSemanticElements`: giữ ARIA, element và ref của component
+  đa hình.
+- Breadcrumb, `useFocusableInteractive`: link của trang hiện tại bị vô hiệu hóa.
+- Label, `noLabelWithoutControl`: nơi gọi truyền `htmlFor`.
+- Input group, `useKeyWithClickEvents`: addon focus vào input truy cập được bằng Tab.
+- Code block, `noNoninteractiveTabindex`: focus để cuộn nội dung.
+- Calendar, `noComponentHookFactories`: giữ adapter DayPicker; xem lại việc remount
+  component lồng bên trong khi sử dụng cho tính năng thực tế.
+- Chart/slider/code block/highlighter, `noArrayIndexKey`: vị trí không lưu trạng
+  thái riêng; xem lại nếu có sắp xếp lại hoặc tương tác.
+- Sidebar, `noDocumentCookie`: cookie chỉ lưu tùy chọn không nhạy cảm.
 
-Cloudflare recommends choosing `.dev.vars` or `.env` for local Worker secrets;
-when `.dev.vars` exists, `.env` values are not loaded into the Worker environment.
-See [local secrets](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets).
-Do not confuse Worker environment loading with Vite's public frontend variables.
+Các rule được khuyến nghị khác vẫn bật, gồm hook dependencies và security.
+Assertion của root element dựa trên `index.html`.
+UI dùng tên field ổn định làm key cho lỗi và xuất chart CSS dưới dạng text.
+Không truyền giá trị không đáng tin vào cấu hình style của chart.
+Ngoại lệ lint không chứng minh toàn bộ primitive đã được audit về hành vi hoặc
+accessibility; kiểm tra component thực sự được sửa hoặc dùng cho tính năng.
 
-The required names in `wrangler.json` are also the local secret allowlist. Keep
-all three keys present, including an empty local `BREVO_API_KEY` when simulating.
-The installed Wrangler also allows `.dev.vars` to override declared `vars`, which
-is how `BREVO_FROM_EMAIL` is set locally.
-An environment-specific `.dev.vars.staging` replaces `.dev.vars` completely;
-it must contain every required key. Staging secrets are configured separately on
-the deployed Worker and are never uploaded from the local file automatically.
+<a id="environment-and-secrets"></a>
 
-The top-level configuration is for local development: its URLs use localhost and
-its D1 ID is a placeholder. Staging has its own URLs and D1 binding under
-`env.staging`; no production environment is configured. With the Cloudflare Vite
-plugin, select staging at **build time**, then check the resulting artifact:
+## Biến môi trường và secrets
+
+### Hiểu đúng trước khi deploy
+
+Deploy là đưa bản build từ máy lên Cloudflare để ứng dụng chạy trên Internet.
+`pnpm dev` chỉ chạy trên máy; sửa file hay push Git chưa làm bản Cloudflare đổi.
+CI hiện tại chỉ kiểm tra code, không tự deploy.
+
+Ứng dụng có ba phần cấu hình khác nhau:
+
+| Thành phần     | Nguồn cấu hình  | Áp dụng ở đâu?      |
+| -------------- | --------------- | ------------------- |
+| URL, tên/ID D1 | `wrangler.json` | Bản build và deploy |
+| Secret local   | `.dev.vars`     | Máy phát triển      |
+| Secret staging | Cloudflare      | Worker staging      |
+
+**Có đủ biến trong `.dev.vars` không có nghĩa Cloudflare đã có chúng.**
+Deploy thông thường không upload file này. `secrets.required` trong Wrangler chỉ
+khai báo **tên** cần có, không chứa hoặc tự tạo **giá trị** secret.
+
+Cấu hình hiện tại của dự án:
+
+- **Local:** cấu hình ở cấp ngoài cùng của `wrangler.json`, dùng localhost
+  và D1 ID toàn số 0. ID này chỉ là placeholder, không deploy được lên Cloudflare.
+- **Staging:** cấu hình trong `env.staging`, Worker `edge-event-platform-staging`,
+  dùng D1 thật cùng tên. Đây là môi trường đã được triển khai của nhóm.
+- **Production:** chưa được cấu hình.
+
+Nếu cập nhật staging hiện có, dùng [quy trình cập nhật](#cập-nhật-staging-đã-có).
+Chỉ đọc [khởi tạo lần đầu](#khởi-tạo-cloudflare-lần-đầu) khi chưa có tài nguyên
+hoặc đang chuyển sang tài khoản Cloudflare mới.
+
+### Chạy local
+
+```bash
+cp .dev.vars.example .dev.vars
+```
+
+Mở `.dev.vars`, đặt `BETTER_AUTH_SECRET` dài ít nhất 32 ký tự và
+`INITIAL_ADMIN_BOOTSTRAP_TOKEN` ngẫu nhiên. Giữ đủ bốn tên secret:
+
+- `BETTER_AUTH_SECRET`: khóa bảo vệ phiên đăng nhập.
+- `BREVO_API_KEY`: khóa gửi email qua Brevo.
+- `BREVO_FROM_EMAIL`: địa chỉ người gửi đã xác minh trong Brevo.
+- `INITIAL_ADMIN_BOOTSTRAP_TOKEN`: token tạo tài khoản admin đầu tiên.
+
+Local có thể để trống hai biến Brevo để mô phỏng email.
+Muốn gửi thật, xem [thiết lập Brevo](#ticket-email-with-brevo).
+Sau khi sửa biến local, khởi động lại `pnpm dev`.
+
+Nếu có `.dev.vars.staging`, file đó thay thế **toàn bộ** `.dev.vars` khi dùng
+staging; các khóa thiếu không được lấy bù. Không cần tạo file này để deploy.
+`.dev.vars*` và `.env*` đã được Git bỏ qua, trừ các file ví dụ an toàn.
+Không đưa secret vào `VITE_*`, code trình duyệt, log hoặc Git.
+
+D1 local và D1 staging là hai kho dữ liệu riêng. Dùng `pnpm db:migrate:local`
+để cập nhật schema local mà giữ dữ liệu. `pnpm db:prepare:local` xóa dữ liệu local,
+chạy migration rồi thêm dữ liệu demo; không dùng dữ liệu demo đó cho staging.
+
+### Cập nhật staging đã có
+
+Dùng quy trình này khi Worker, D1 và bốn secret đã có trên Cloudflare.
+Không cần `.env.staging.secrets.json` hay nhập lại secret mỗi lần deploy.
+
+**1. Kiểm tra code trên máy.**
+
+```bash
+pnpm check
+```
+
+**2. Nếu có migration mới, kiểm tra rồi áp dụng lên D1 staging.**
+
+```bash
+pnpm exec wrangler d1 migrations list edge-event-platform-staging \
+  --config wrangler.json --env staging --remote
+pnpm exec wrangler d1 migrations apply edge-event-platform-staging \
+  --config wrangler.json --env staging --remote
+```
+
+Có thể bỏ bước này nếu không thay đổi database. Migration xóa/đổi dữ liệu cần
+kế hoạch chuyển đổi tương thích với code đang chạy. Không dùng
+`pnpm db:migrate:remote` cho staging: script đó đang trỏ cấu hình D1 placeholder.
+
+**3. Build đúng môi trường, xem thử gói deploy rồi deploy thật.**
 
 ```bash
 CLOUDFLARE_ENV=staging pnpm build
-pnpm exec wrangler deploy --dry-run
+pnpm run deploy --dry-run
+pnpm run deploy
 ```
 
-Inspect `dist/edge_event_platform/wrangler.json` and the dry-run output: Worker
-`edge-event-platform-staging`, database `edge-event-platform-staging`, and both
-URLs must target staging. `CLOUDFLARE_ENV` at preview/deploy time cannot retarget
-an existing build. These commands only build/package; they do not apply remote
-migrations or verify remote secrets. See
-[Vite Cloudflare environments](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/).
+Chỉ chạy dòng tiếp theo khi dòng trước thành công. Trước lệnh deploy thật,
+kiểm tra output dry run: D1 phải là `edge-event-platform-staging`, hai URL phải
+là URL staging, không phải localhost. Dry run kiểm tra gói build; nó không xác
+nhận database tồn tại hay secret trên Cloudflare đã đủ.
 
-For an authorized staging release, use **migrate → deploy → initialize data**.
-Review pending migrations for compatibility with the running Worker before applying
-them. Additive schema changes can precede the code that consumes them; destructive
-changes need a coordinated migration plan.
+`CLOUDFLARE_ENV=staging` chọn môi trường **lúc build**. Vite tạo cấu hình trong
+`dist/` và Wrangler dùng cấu hình đó khi deploy. Không sửa file trong `dist/`.
+`pnpm check` cũng build lại, nên phải chạy **trước** bản build staging này.
+Nếu sửa code hoặc `wrangler.json` sau bước build, phải build staging lại.
+Đặt `CLOUDFLARE_ENV` chỉ ở lệnh deploy không đổi được môi trường của bản đã build.
+
+**4. Kiểm tra bản vừa triển khai.**
+
+Wrangler in URL và version khi deploy thành công. Mở
+[staging](https://edge-event-platform-staging.nrin31266.workers.dev),
+kiểm tra `/api/`, `/events` và đăng nhập admin. Nếu thay đổi gửi email,
+kiểm tra thêm luồng đăng ký và email thật theo hướng dẫn Brevo.
+
+Cloudflare nhận frontend, Worker và cấu hình binding qua API của Wrangler,
+rồi kích hoạt phiên bản mới. Các secret đã lưu được giữ lại và cấp cho Worker.
+Deploy code không tự chạy migration, không chép dữ liệu local lên D1,
+và không push Git.
+
+### Khởi tạo Cloudflare lần đầu
+
+**Bỏ qua phần này nếu đang cập nhật staging hiện có của nhóm.**
+Tài khoản hoặc môi trường mới không tự có D1, dữ liệu hay secret của môi trường cũ.
+
+**1. Đăng nhập tài khoản được phép triển khai.**
 
 ```bash
-pnpm exec wrangler d1 migrations list edge-event-platform-staging --config wrangler.json --env staging --remote
-pnpm exec wrangler d1 migrations apply edge-event-platform-staging --config wrangler.json --env staging --remote
+pnpm exec wrangler login
+pnpm exec wrangler whoami
 ```
 
-Prepare an ignored `.env.staging.secrets.json` deployment file. For a new Worker,
-include staging-specific `BETTER_AUTH_SECRET`, `BREVO_API_KEY`, and
-`INITIAL_ADMIN_BOOTSTRAP_TOKEN`. **Every deployment file, including repeat
-releases, must include the verified `BREVO_FROM_EMAIL`** to override the empty
-sender in staging `vars`. Omitting it leaves that empty binding in the deployment;
-continuing Wrangler's secret-replacement warning would replace the remote sender
-and break email delivery. For an existing Worker, other unchanged secrets can be
-omitted: remote secrets without a same-name configured variable are preserved.
-Keep existing auth and bootstrap secrets when only updating email configuration.
-Never print or commit the populated file.
+Kiểm tra đúng tài khoản Cloudflare. Quyền GitHub không thay thế quyền Cloudflare.
+Với staging của nhóm, xin quyền truy cập tài khoản hiện có, không tạo D1 thay thế.
+
+**2. Chuẩn bị D1 và URL trong `wrangler.json`.**
+
+Chỉ khi tài khoản mới chưa có database, tạo một D1:
+
+```bash
+pnpm exec wrangler d1 create edge-event-platform-staging
+```
+
+Lấy `database_id` trả về, cập nhật trong `env.staging.d1_databases`;
+giữ binding là `DB` và `migrations_dir` là `drizzle`.
+Đặt `APP_URL` và `BETTER_AUTH_URL` trong `env.staging.vars` thành URL Worker
+của tài khoản mới. Xem subdomain tại **Workers & Pages** trong Cloudflare Dashboard.
+Tên Worker staging là `edge-event-platform-staging`.
+Không dùng URL localhost hoặc ID D1 toàn số 0.
+
+Sau khi cấu hình xong:
+
+```bash
+pnpm cf-typegen
+pnpm check
+pnpm exec wrangler d1 migrations apply edge-event-platform-staging \
+  --config wrangler.json --env staging --remote
+```
+
+**3. Cấp bốn secret cho bản deploy đầu tiên.**
+
+Cloudflare chưa có giá trị secret nên phải cung cấp chúng.
+Một cách là upload cùng code bằng file tạm `.env.deploy.secrets.json`.
+Tạo file bằng editor và thay **tất cả** giá trị ví dụ dưới đây bằng giá trị thật:
+
+```json
+{
+  "BETTER_AUTH_SECRET": "replace-with-a-random-secret-at-least-32-characters",
+  "BREVO_API_KEY": "replace-with-a-brevo-api-key",
+  "BREVO_FROM_EMAIL": "verified-sender@example.com",
+  "INITIAL_ADMIN_BOOTSTRAP_TOKEN": "replace-with-a-random-bootstrap-token"
+}
+```
+
+Dùng khóa riêng cho staging và người gửi Brevo đã xác minh.
+File tạm này đã khớp quy tắc Git ignore `.env*`; không commit hay in nội dung
+vào log. Nó chỉ là đầu vào upload, không phải file bắt buộc của ứng dụng.
+Không lấy nguyên cấu hình email mô phỏng local để dùng cho staging.
 
 ```bash
 CLOUDFLARE_ENV=staging pnpm build
-pnpm run deploy --dry-run --secrets-file .env.staging.secrets.json
-pnpm run deploy --secrets-file .env.staging.secrets.json
+pnpm run deploy --dry-run --secrets-file .env.deploy.secrets.json
+pnpm run deploy --secrets-file .env.deploy.secrets.json
 ```
 
-The first deployment must upload required secrets together with the code using
-[`--secrets-file`](https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code).
-Local `.dev.vars` values are not automatically uploaded. If the build reports
-`edge-event-platform`, localhost URLs, or the placeholder D1 ID, it is the local
-configuration: rebuild with `CLOUDFLARE_ENV=staging` before deploying.
+Chỉ tiếp tục khi từng lệnh thành công. Sau deploy, xem tên secret đã lưu
+(lệnh này không hiển thị giá trị):
 
-After deployment, use [staging bootstrap](#api-documentation-and-staging-bootstrap)
-if no admin exists, then create staff/events through the admin APIs. Local SQL
-fixtures are not staging seed data. The generic `db:migrate:remote` script targets
-the top-level configuration; use the explicit staging commands above. After
-packaging staging, rebuild normally before returning to local preview/default
-packaging. Real release operations require task authorization.
+```bash
+pnpm exec wrangler secret list \
+  --config wrangler.json --env staging --format json
+```
 
-### Ticket email with Brevo
+Khi đã đủ bốn tên, lưu giá trị trong nơi quản lý thông tin đăng nhập an toàn
+rồi xóa file tạm. Từ lần cập nhật sau, dùng quy trình staging thông thường,
+không cần `--secrets-file`. Cloudflare vẫn giữ secret sau khi xóa file trên máy.
 
-The Worker sends ticket confirmations through Brevo's HTTPS API using native
-`fetch`; no SMTP client or SDK is needed. To enable real delivery:
+Kiểm tra URL vừa deploy, rồi [tạo admin đầu tiên](#api-documentation-and-staging-bootstrap).
+Database mới không có sẵn tài khoản hay sự kiện của môi trường cũ.
 
-1. In Brevo, add a sender under **Settings → Senders, Domains, IPs → Senders**
-   and verify its email address with the code sent to that inbox.
-2. Under **Settings → SMTP & API → API Keys & MCP**, create an API key with
-   permission to send transactional emails. Store it as `BREVO_API_KEY` in the
-   ignored `.dev.vars`. An SMTP key cannot authenticate this HTTP API.
-3. Set `BREVO_FROM_EMAIL` in the same file to the verified sender's plain email
-   address, for example `tickets@example.com`, without a display name or angle
-   brackets. The application sets the display name to `Edge Event`.
-4. Ensure transactional sending is activated in Brevo. If it is disabled, request
-   activation from Brevo support. Restart the local dev server after configuration.
+### Thay đổi biến sau khi đã deploy
 
-For staging, include `BREVO_API_KEY` and the verified `BREVO_FROM_EMAIL` in the
-ignored deployment secrets file described above. The sender is uploaded as a
-secret binding, overriding the empty committed default. Personal sender addresses
-and API keys stay out of `wrangler.json` and client code. Keep `BREVO_API_KEY=""`
-for simulated local development.
+**Đổi cấu hình thường**, ví dụ URL ứng dụng:
 
-The Free plan currently includes 300 email sends per day. Without a custom domain,
-Brevo temporarily rewrites a free sender address to a domain it controls; this
-can support a course demo, but a verified sender alone does not guarantee inbox
-delivery. Use an authenticated custom domain for long-term delivery.
+1. Sửa `env.staging.vars` trong `wrangler.json`, giữ các biến vẫn đang dùng.
+2. Nếu thêm/đổi tên biến, chạy `pnpm cf-typegen` và `pnpm typecheck`.
+3. Build staging rồi dry run và deploy như quy trình cập nhật ở trên.
 
-Registration persists the ticket before attempting email delivery and still
-returns `201` if email fails. Brevo's `messageId` means the API accepted the email,
-not that it reached the inbox. For an intentional delivery check, register with a
-real recipient address, inspect Brevo's transactional logs and the recipient's
-Inbox/Spam, then open the ticket link. The ticket page remains planned; the
-implemented claim endpoint is documented in [backend design](../architecture/backend-design.md).
-Failures log only a non-sensitive event and optional HTTP status; keys, recipient
-details and ticket tokens must stay out of logs.
+Staging không kế thừa `vars` ở cấp ngoài cùng. Thêm biến chỉ vào cấu hình local
+không làm staging có biến đó. Muốn dùng local thì khai báo ở cấu hình local nữa.
+Giữ cấu hình thường trong Wrangler: sửa riêng trên Dashboard có thể bị lần deploy
+sau ghi đè. Không khai báo tên secret trong `vars`.
 
-References: [Brevo send API](https://developers.brevo.com/reference/send-transac-email),
-[verified senders](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email),
-[API keys](https://help.brevo.com/hc/en-us/articles/40159485019794-Create-and-manage-your-API-keys),
-[sending activation](https://help.brevo.com/hc/en-us/articles/115000188150-Troubleshooting-Issues-with-Brevo-SMTP),
-[free-plan limits](https://help.brevo.com/hc/en-us/articles/8292912279954-Add-or-remove-emails-from-your-plan),
-and [sender address rewriting](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders).
+**Đổi giá trị một secret đã có**, ví dụ thay khóa Brevo:
 
-## Local demo accounts
+```bash
+pnpm exec wrangler secret put BREVO_API_KEY \
+  --config wrangler.json --env staging
+```
 
-Prepare local data without resetting an existing database:
+Nhập giá trị tại prompt, không viết giá trị vào dòng lệnh.
+`secret put` tạo phiên bản và deploy **ngay** với code hiện đang có trên Cloudflare.
+Nếu chỉ đổi giá trị và code hiện tại dùng được giá trị mới, không cần build lại.
+Các secret khác vẫn được giữ. Sửa `.dev.vars` chỉ thay đổi local.
+
+**Thêm một secret mới mà code cần dùng:**
+
+1. Thêm tên vào cả `secrets.required` và `env.staging.secrets.required`;
+   giữ các tên hiện có. Thêm giá trị local vào `.dev.vars`, thêm placeholder an toàn
+   vào `.dev.vars.example` (và cập nhật `.dev.vars.staging` nếu đang dùng).
+2. Chạy `pnpm cf-typegen` và `pnpm check`.
+3. Tạo file tạm như phần khởi tạo, chỉ chứa secret mới hoặc giá trị cần đổi.
+   Build staging rồi deploy với `--secrets-file` để code và secret đổi cùng lúc.
+4. Kiểm tra tên bằng `secret list`, lưu giá trị an toàn rồi xóa file tạm.
+
+Những secret không có trong file upload vẫn được giữ trên Cloudflare.
+Cũng dùng cách upload cùng code này nếu đổi giá trị khiến code cũ không chạy được.
+
+**Đổi tên hoặc bỏ secret:** sửa code để không còn dùng tên cũ, bỏ khai báo tên cũ
+khỏi config và các file local/ví dụ, tạo lại types, kiểm tra rồi build và deploy.
+Với đổi tên, cấp tên mới cùng bản code mới. Chỉ khi bản đó đã chạy ổn mới xóa
+secret cũ trên Cloudflare (`OLD_SECRET` là tên cần xóa):
+
+```bash
+pnpm exec wrangler secret delete OLD_SECRET \
+  --config wrangler.json --env staging
+```
+
+Lệnh xóa cũng deploy ngay; không xóa secret còn được bản đang chạy sử dụng.
+
+### Khi deploy lỗi
+
+- **D1 ID toàn số 0 hoặc URL localhost trong output:** đang dùng bản build local.
+  Build lại bằng `CLOUDFLARE_ENV=staging pnpm build`, rồi deploy bản đó.
+- **Database không tồn tại dù đã chọn staging:** kiểm tra tài khoản đang đăng nhập
+  và `env.staging.d1_databases`; ID phải thuộc tài khoản đó.
+- **Thiếu required secret:** `.dev.vars` chưa đủ để cấp secret cho Cloudflare.
+  Dùng `secret list` kiểm tra tên; cấp giá trị bằng quy trình ở trên.
+- **Cảnh báo tên vừa là var vừa là secret:** bỏ tên đó khỏi `vars`, giữ trong
+  `secrets.required`, build lại rồi deploy. Không xóa remote secret đang được dùng.
+- **Thêm biến nhưng staging không nhận:** kiểm tra đúng `env.staging`, đã upload
+  giá trị secret nếu cần, và đã build lại sau khi sửa cấu hình.
+
+Tham khảo chính thức: [secrets][cf-secrets], [chọn môi trường Vite][cf-vite-env],
+[cấu hình là nguồn chuẩn][cf-config], [upload secret cùng code][cf-secret-upload].
+
+[cf-secrets]: https://developers.cloudflare.com/workers/configuration/secrets/
+[cf-vite-env]: https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/
+[cf-config]: https://developers.cloudflare.com/workers/wrangler/configuration/#source-of-truth
+[cf-secret-upload]: https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code
+
+<a id="ticket-email-with-brevo"></a>
+
+### Gửi email vé qua Brevo
+
+Worker gọi HTTPS API của Brevo bằng `fetch`, không dùng SMTP client hoặc SDK.
+Để gửi email thật:
+
+1. Trong Brevo, vào **Settings → Senders, Domains, IPs → Senders**, thêm địa chỉ
+   người gửi và xác minh bằng mã gửi đến inbox đó.
+2. Vào **Settings → SMTP & API → API Keys & MCP**, tạo API key có quyền gửi email
+   giao dịch. Lưu vào `BREVO_API_KEY` trong `.dev.vars` khi thử local.
+   SMTP key không dùng được cho HTTP API này.
+3. Đặt `BREVO_FROM_EMAIL` thành địa chỉ đã xác minh, ví dụ `tickets@example.com`.
+   Không kèm tên hiển thị hoặc dấu ngoặc nhọn; ứng dụng đặt tên gửi là `Edge Event`.
+4. Kiểm tra Brevo đã bật transactional sending. Nếu chưa, yêu cầu Brevo hỗ trợ
+   kích hoạt. Khởi động lại dev server sau khi sửa cấu hình local.
+
+Với staging, lưu hai biến Brevo thành secret trên Cloudflare theo quy trình deploy
+ở trên. Những lần deploy code sau dùng lại secret đã lưu, không cần file secret.
+Không đưa địa chỉ gửi cá nhân hoặc API key vào `wrangler.json` hay code frontend.
+Giữ `BREVO_API_KEY=""` nếu muốn mô phỏng email local.
+
+Gói Free hiện có hạn mức 300 email/ngày. Khi chưa dùng domain riêng, Brevo có thể
+viết lại địa chỉ gửi miễn phí sang domain của họ. Cách này phù hợp demo môn học;
+địa chỉ gửi đã xác minh chưa bảo đảm email vào inbox. Dùng domain riêng đã xác thực
+nếu triển khai lâu dài.
+
+API đăng ký lưu vé trước khi gửi email, vẫn trả `201` nếu gửi lỗi.
+`messageId` chỉ có nghĩa Brevo đã nhận yêu cầu, chưa chứng minh người nhận có email.
+Muốn kiểm tra giao nhận, đăng ký bằng email thật, xem transactional logs của Brevo,
+kiểm tra Inbox/Spam và mở link vé. Trang vé lấy dữ liệu qua claim endpoint;
+xem [backend design](../architecture/backend-design.md) để biết contract.
+Log lỗi chỉ chứa sự kiện không nhạy cảm và HTTP status nếu có, không chứa API key,
+địa chỉ người nhận hoặc token vé.
+
+Tham khảo: [API gửi email](https://developers.brevo.com/reference/send-transac-email),
+[xác minh người gửi](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email),
+[API key](https://help.brevo.com/hc/en-us/articles/40159485019794-Create-and-manage-your-API-keys),
+[kích hoạt gửi](https://help.brevo.com/hc/en-us/articles/115000188150-Troubleshooting-Issues-with-Brevo-SMTP),
+[hạn mức gói Free](https://help.brevo.com/hc/en-us/articles/8292912279954-Add-or-remove-emails-from-your-plan),
+[viết lại địa chỉ gửi](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders).
+
+<a id="local-demo-accounts"></a>
+
+## Dữ liệu và tài khoản demo local
+
+Chuẩn bị dữ liệu mà không reset database hiện có:
 
 ```bash
 pnpm install --frozen-lockfile
-# On first setup only: copy .dev.vars.example to .dev.vars and configure local secrets.
+# Lần đầu: tạo .dev.vars từ file ví dụ và cấu hình secret local.
 pnpm db:migrate:local
 pnpm db:seed:local
 pnpm dev
 ```
 
-The public frontend supports event browsing and attendee registration. Use the
-event detail action to open `/events/:slug/register`; it requires no attendee
-account. After registration, open the QR ticket or save the private link for
-`/ticket/:ticketCode?token=...`; reload and a new tab fetch the ticket again.
-Staff/Admin sign in at `/staff`, choose an assigned published event and open its
-check-in desk. `/staff/check-in` remains a picker entry. An event can have many
-Staff, and one Staff can be assigned to many events. Existing Staff accounts need
-Admin assignment before scanning; apply migration 0003 before using this UI. The
-local seed grants only its fixture events. Never reset an existing DB for this
-upgrade. See
-[the QR check-in demo](qr-checkin-demo.md).
+Người tham dự xem sự kiện và đăng ký tại `/events/:slug/register`, không cần tài
+khoản. Sau đăng ký, mở vé QR hoặc lưu link riêng
+`/ticket/:ticketCode?token=...`. Reload hoặc mở tab mới sẽ tải lại dữ liệu vé.
 
-Open `/login` for the shared internal login form: Admin opens Dashboard and Staff
-opens assigned events. Authorized internal destinations survive login; old
-`/admin/login` links redirect here. There is no separate Staff login form. `/admin` requires an Admin
-session; Staff sees an access-denied screen and may sign out to switch accounts.
-The shell provides the aggregate Dashboard, event management with assignment tabs,
-attendance analytics, public-event navigation
-and logout through the footer account menu. Internal links retain the shell; regional
-skeletons cover new queries and refresh indicators retain current data. `/admin/analytics` selects an event; the event detail page also links
-directly to its report. See the [analytics smoke procedure](../testing/strategy.md#attendance-analytics-smoke-procedure)
-for local verification using existing data without seeding/resetting D1.
-`/api/docs` remains available for backend
-flows. Frontend auth uses the browser-managed HttpOnly session cookie, not the
-Swagger bearer credential.
+Staff/Admin đăng nhập tại `/staff`, chọn sự kiện đã publish được phân công rồi
+mở bàn check-in. `/staff/check-in` vẫn dẫn đến bước chọn sự kiện.
+Một sự kiện có nhiều Staff; một Staff cũng có thể được phân công nhiều sự kiện.
+Tài khoản Staff cần Admin phân công trước khi quét. Áp dụng migration 0003 trước
+khi dùng giao diện này. Seed local chỉ phân công các sự kiện fixture;
+không reset database hiện có để nâng cấp.
+Xem [demo QR check-in](qr-checkin-demo.md).
 
-Use `pnpm dev --host localhost --port 5173 --strictPort`, then open
-`http://localhost:5173/login`, matching the checked-in `BETTER_AUTH_URL`.
-A different port, `127.0.0.1`, or LAN IP is a different origin and can fail Better
-Auth's origin checks unless explicitly allowed below. Use an existing local account. If no Admin exists, follow
-the separately authorized bootstrap procedure below (the endpoint also works
-locally); the UI never seeds or creates accounts. Do not reset/seed an existing
-database merely to test login, and do not overwrite existing local secrets.
+`/login` là form đăng nhập chung: Admin vào Dashboard, Staff vào sự kiện được
+phân công. Đích nội bộ được phép truy cập vẫn được giữ sau đăng nhập.
+Link `/admin/login` cũ chuyển sang `/login`; không có form riêng cho Staff.
+`/admin` yêu cầu phiên Admin. Staff thấy màn hình từ chối truy cập và có thể đăng
+xuất để đổi tài khoản.
 
-### Admin login over local Wi-Fi
+Admin có Dashboard tổng hợp, quản lý sự kiện và phân công Staff, analytics,
+link đến sự kiện công khai và đăng xuất trong menu tài khoản ở cuối sidebar.
+Điều hướng nội bộ giữ nguyên shell. Skeleton hiển thị ở vùng đang tải;
+khi refresh, dữ liệu hiện tại vẫn được giữ.
+`/admin/analytics` cho chọn sự kiện; trang chi tiết cũng dẫn đến báo cáo riêng.
+Xem [smoke test analytics](../testing/strategy.md#attendance-analytics-smoke-procedure)
+để kiểm tra bằng dữ liệu hiện có mà không seed/reset D1.
+`/api/docs` dùng để thử backend. Frontend đăng nhập bằng HttpOnly session cookie
+do trình duyệt quản lý, không dùng bearer token của Swagger.
 
-Vite development explicitly trusts `http://localhost:5173` and
-`http://192.168.1.13:5173` in `src/worker/auth.ts`. This is an exact allowlist,
-enabled only when Vite's `import.meta.env.DEV === true`. A production build and
-non-Vite runtimes retain the configured Better Auth base origin alone. No
-wildcard, CSRF bypass, cookie domain override or Admin role bypass is enabled.
-See [Better Auth trustedOrigins](https://better-auth.com/docs/reference/options#trustedorigins)
-and [Vite environment flags](https://vite.dev/guide/env-and-mode#built-in-constants).
+Để khớp `BETTER_AUTH_URL` local trong repo, chạy:
 
-For the current laptop IP, start (or restart the existing server with):
+```bash
+pnpm dev --host localhost --port 5173 --strictPort
+```
+
+Mở `http://localhost:5173/login`. Port khác, `127.0.0.1` và IP LAN là origin khác;
+Better Auth có thể từ chối nếu chưa được cho phép như phần bên dưới.
+Dùng tài khoản local hiện có. Nếu chưa có Admin, có thể dùng quy trình bootstrap
+ở dưới trên local khi được phép. UI không tự seed hay tạo tài khoản.
+Không reset/seed database chỉ để thử đăng nhập, không ghi đè secret local hiện có.
+
+<a id="admin-login-over-local-wi-fi"></a>
+
+### Đăng nhập Admin qua Wi-Fi local
+
+Trong `src/worker/auth.ts`, Vite dev cho phép chính xác hai origin:
+`http://localhost:5173` và `http://192.168.1.13:5173`.
+Allowlist chỉ bật khi `import.meta.env.DEV === true`.
+Production build và runtime ngoài Vite chỉ dùng base origin đã cấu hình cho
+Better Auth. Không bật wildcard, bỏ qua CSRF, ghi đè cookie domain hay bỏ qua
+phân quyền Admin.
+Tham khảo [trustedOrigins](https://better-auth.com/docs/reference/options#trustedorigins)
+và [cờ môi trường Vite](https://vite.dev/guide/env-and-mode#built-in-constants).
+
+Với IP laptop đang được khai báo, khởi động hoặc chạy lại server:
 
 ```bash
 pnpm dev --host 0.0.0.0 --port 5173 --strictPort
 ```
 
-On the same trusted Wi-Fi, open `http://192.168.1.13:5173/login` on iPhone.
-Use the existing Admin, then check `/admin`, F5, analytics, logout and Back.
-Laptop login at `http://localhost:5173/login` continues to work. The auth
-client stays same-origin at `/api/auth`, with `credentials: include`; it must not
-point the phone at `localhost`. Cookies are host-only, HttpOnly and SameSite=Lax;
-the existing HTTP baseURL produces non-Secure cookies locally, while an HTTPS
-production baseURL retains Secure cookies. Each host has its own browser cookie;
-logging in on the laptop does not sign the phone in.
+Trên iPhone cùng Wi-Fi tin cậy, mở `http://192.168.1.13:5173/login`.
+Dùng Admin hiện có, kiểm tra `/admin`, reload, analytics, đăng xuất và nút Back.
+Laptop vẫn đăng nhập tại `http://localhost:5173/login`.
+Auth client gọi `/api/auth` cùng origin với `credentials: include`;
+không trỏ điện thoại đến `localhost`.
 
-No `.dev.vars` change, account bootstrap or D1 migration/seed/reset is needed.
-If DHCP changes the laptop IP, update the exact development LAN origin in auth
-and its regression test; do not broaden the allowlist. Keep port 5173 fixed.
+Cookie là host-only, HttpOnly và SameSite=Lax. Base URL HTTP local tạo cookie
+không có Secure; base URL HTTPS production giữ Secure.
+Mỗi host có cookie riêng: đăng nhập trên laptop không tự đăng nhập điện thoại.
+Không cần đổi `.dev.vars`, bootstrap tài khoản hay migrate/seed/reset D1.
+Nếu DHCP đổi IP laptop, cập nhật đúng origin LAN trong auth và regression test,
+không mở rộng allowlist tùy ý. Giữ port 5173.
 
-Troubleshoot in order: HTTP 403 `INVALID_ORIGIN` is an origin rejection before
-credentials; HTTP 401 `INVALID_EMAIL_OR_PASSWORD` is a credential rejection.
-If sign-in is 200 but get-session is null, inspect cookie storage/sending for the
-same scheme/host: HttpOnly cookies are not visible through `document.cookie`.
-Never paste session tokens or credentials into logs or reports.
+Chẩn đoán theo thứ tự:
 
-After login, open `/admin/events`. Use **Tạo sự kiện** for a draft, then its detail
-page to edit/publish or view registrations. List filters and pagination are in
-the URL. Event forms always use Vietnam time (UTC+7), regardless of the machine
-timezone. Use a dedicated event you own for smoke tests: changing an event to
-completed/cancelled cannot be undone through the API. Existing attendee rows are
-read-only in this UI. See the [Admin Event smoke procedure](../testing/strategy.md#admin-event-management-smoke-procedure)
-for negative scenarios and browser checks. Do not seed/reset a local DB to test it.
+- `403 INVALID_ORIGIN`: origin bị từ chối trước bước kiểm tra thông tin đăng nhập.
+- `401 INVALID_EMAIL_OR_PASSWORD`: thông tin đăng nhập bị từ chối.
+- Đăng nhập trả `200` nhưng `get-session` là null: kiểm tra cookie được lưu và gửi
+  đúng scheme/host. HttpOnly cookie không đọc được bằng `document.cookie`.
 
-| Email               | Password         | Role  |
+Không đưa session token hoặc thông tin đăng nhập vào log hay báo cáo.
+
+Sau đăng nhập, vào `/admin/events`, chọn **Tạo sự kiện** để tạo draft.
+Trang chi tiết cho sửa, publish và xem đăng ký. Bộ lọc và phân trang nằm trong URL.
+Form sự kiện luôn dùng giờ Việt Nam (UTC+7), không phụ thuộc timezone của máy.
+Dùng sự kiện thử nghiệm riêng: chuyển sang completed/cancelled không thể hoàn tác
+qua API. Danh sách người đăng ký hiện chỉ cho đọc.
+Xem [smoke test quản lý sự kiện](../testing/strategy.md#admin-event-management-smoke-procedure)
+để thử các tình huống lỗi và kiểm tra trên trình duyệt; không seed/reset để thử.
+
+### Tài khoản và dữ liệu fixture
+
+| Email               | Mật khẩu         | Role  |
 | ------------------- | ---------------- | ----- |
 | `admin@example.com` | `LocalDemo!2026` | admin |
 | `staff@example.com` | `LocalDemo!2026` | staff |
 
-These deliberately public credentials belong only to the local fixture. Never
-use them on staging/production. The fixture stores Better Auth password hashes,
-not plaintext passwords or fixed bearer sessions.
+Các thông tin công khai này chỉ dành cho fixture local, không dùng trên
+staging/production. Fixture lưu password hash của Better Auth,
+không lưu mật khẩu dạng text hoặc bearer session cố định.
 
-In Swagger, expand **Auth → POST /api/auth/sign-in/email**, select **Try it out**,
-and submit the selected account's email/password. Equivalent HTTP request:
+Trong Swagger, mở **Auth → POST /api/auth/sign-in/email → Try it out**,
+gửi email/mật khẩu của tài khoản muốn dùng. Request HTTP tương đương:
 
 ```bash
 curl -i http://localhost:5173/api/auth/sign-in/email \
@@ -361,8 +606,8 @@ curl -i http://localhost:5173/api/auth/sign-in/email \
   --data '{"email":"admin@example.com","password":"LocalDemo!2026"}'
 ```
 
-The HTTP response follows Better Auth, with `redirect`, `token`, `user` and a
-`Set-Cookie` header. A shortened example is:
+Response theo Better Auth, gồm `redirect`, `token`, `user` và header `Set-Cookie`.
+Ví dụ rút gọn:
 
 ```json
 {
@@ -372,151 +617,173 @@ The HTTP response follows Better Auth, with `redirect`, `token`, `user` and a
 }
 ```
 
-Copy your returned `token` into **Authorize → bearerAuth**, without a `Bearer `
-prefix. Admin can call `GET /api/admin/events` and create staff; staff receives
-`403` with `error.code = FORBIDDEN` on admin routes. Both roles may call check-in
-with a valid event/ticket. Sign-in failures retain Better Auth's `{ code, message }`
-format. App-owned route errors use the
-[business API contract](../architecture/backend-design.md#contract-requestresponse-và-lỗi).
+Copy `token` nhận được vào **Authorize → bearerAuth**, không thêm tiền tố `Bearer `.
+Admin có thể gọi `GET /api/admin/events` và tạo Staff.
+Staff gọi route Admin sẽ nhận `403` với `error.code = FORBIDDEN`.
+Cả hai role có thể check-in khi được phân công sự kiện và có vé hợp lệ.
+Lỗi đăng nhập giữ định dạng `{ code, message }` của Better Auth;
+route nghiệp vụ dùng [API contract](../architecture/backend-design.md#contract-requestresponse-và-lỗi).
 
-Fresh seed data has five events and no registrations/check-in logs:
+Seed mới có năm sự kiện, chưa có đăng ký hay check-in log:
 
-| Event ID             | State     | Capacity / purpose                             |
-| -------------------- | --------- | ---------------------------------------------- |
-| `evt_cloud_2026`     | published | 200; normal registration/demo                  |
-| `evt_capacity_demo`  | published | 1; register once, then verify `409 EVENT_FULL` |
-| `evt_draft_demo`     | draft     | 10; admin-only visibility                      |
-| `evt_cancelled_demo` | cancelled | 10; terminal-state checks                      |
-| `evt_completed_demo` | completed | 10; terminal-state checks                      |
+| Event ID             | Trạng thái | Sức chứa / mục đích                        |
+| -------------------- | ---------- | ------------------------------------------ |
+| `evt_cloud_2026`     | published  | 200; đăng ký và demo thông thường          |
+| `evt_capacity_demo`  | published  | 1; đăng ký lần hai để thử `409 EVENT_FULL` |
+| `evt_draft_demo`     | draft      | 10; chỉ Admin xem được                     |
+| `evt_cancelled_demo` | cancelled  | 10; kiểm tra trạng thái kết thúc           |
+| `evt_completed_demo` | completed  | 10; kiểm tra trạng thái kết thúc           |
 
-New published/draft events start tomorrow and last two hours; terminal examples
-start yesterday. Create tickets through the registration API, then use returned
-opaque tokens for ticket claims and staff check-in. With simulated email, the
-registration response provides the token directly. `pnpm test:demo` checks public
-registration/ticket lookup against the running local server and consumes one
-place in an event with at least two free places. Keep `BREVO_API_KEY` empty for
-this smoke check unless real delivery is intentional.
+Sự kiện published/draft mới bắt đầu ngày mai, kéo dài hai giờ;
+các ví dụ đã kết thúc bắt đầu từ hôm qua.
+Tạo vé qua API đăng ký, dùng opaque token trả về để claim vé và check-in.
+Khi mô phỏng email, response đăng ký trả token trực tiếp.
+`pnpm test:demo` kiểm tra đăng ký/tra cứu vé trên server local đang chạy;
+nó chiếm một chỗ của sự kiện còn ít nhất hai chỗ trống.
+Giữ `BREVO_API_KEY` trống cho smoke test này trừ khi chủ động muốn gửi email thật.
 
-Re-running `pnpm db:seed:local` restores the two fixture accounts' credentials/roles
-and invalidates their sessions, so sign in again. Existing events (including edits,
-dates and counters), registrations and audit logs are preserved; missing fixture
-events are inserted. Legacy auth timestamps are corrected for the two fixture
-accounts. Other local users are untouched. `pnpm db:prepare:local`
-instead resets **all** local D1 data before migrating/seeding; use it only when
-you intend to discard that data. Local fixtures must never be applied remotely.
-Staging uses the separate bootstrap procedure below.
+Chạy lại `pnpm db:seed:local` khôi phục thông tin đăng nhập và role của hai tài
+khoản fixture, đồng thời vô hiệu hóa session của chúng; cần đăng nhập lại.
+Sự kiện hiện có, ngày giờ, bộ đếm, đăng ký và audit log được giữ nguyên.
+Seed chỉ thêm sự kiện fixture còn thiếu và sửa timestamp auth cũ của hai tài khoản;
+không tác động người dùng local khác.
 
-## API documentation and staging bootstrap
+`pnpm db:prepare:local` khác với seed: nó xóa **toàn bộ** D1 local trước khi migrate
+và seed lại. Chỉ dùng khi chấp nhận bỏ dữ liệu local. Không áp dụng fixture lên
+remote; staging dùng bootstrap riêng bên dưới.
 
-Run `pnpm dev`, then open `/api/docs` for Swagger UI; the raw OpenAPI 3.0.3 document
-is available at `/api/openapi.json`. The document describes public, staff, admin, and
-Better Auth endpoints, including cookie and bearer-token security schemes.
-Operations are grouped as Health, Auth, Events, Registrations, Tickets, Check-in,
-Admin Events, Admin Staff, and Bootstrap. Groups start expanded with operation
-details collapsed; the filter
-matches group names or paths. Open **Authorize**, choose `bootstrapToken`, and enter the
-bootstrap token to send `X-Bootstrap-Token` for the bootstrap operation. Bearer
-and session credentials are separate from the bootstrap credential.
-Open a request's **Schema** tab to see required/optional fields, types, length/
-pattern/enum constraints and field descriptions. App-owned input schemas are
-generated from the same Zod validators used by the routes; cross-field rules such
-as `endTime > startTime` are explained in the schema/operation descriptions.
-The **Responses** section describes the success DTO (including nullable fields,
-arrays/pagination and timestamp units), then only the errors relevant to that
-operation. Select a named error example to inspect its code and JSON shape.
-Cancellation success is `204` without JSON. Auth success/error schemas remain
-separate from the app contract.
+<a id="api-documentation-and-staging-bootstrap"></a>
 
-For Swagger testing, use **bearerAuth**. A same-origin sign-in can also set a
-browser-managed HttpOnly cookie, but Swagger cannot set the forbidden `Cookie`
-request header from an Authorize value. The served spec selects the cookie name
-from the configured auth URL (`better-auth.session_token` for HTTP, `__Secure-`
-prefix for HTTPS). `get-session` allows anonymous calls and returns `200 null`
-without a valid session. When switching accounts, sign out and select **Logout**
-in bearerAuth before entering the new token; an old bearer may override a newer
-browser cookie. Operation descriptions state whether admin, staff, public access
-or the separate bootstrap credential is required.
-Registration and ticket-claim response DTOs are defined in
-[shared API types](../../src/shared/types/api.ts) and described in
-[backend design](../architecture/backend-design.md#45-danh-sách-endpoints-nghiệp-vụ-sự-kiện--đăng-ký).
+## Tài liệu API và tạo Admin đầu tiên trên staging
 
-To create the first staging admin, set a unique `INITIAL_ADMIN_BOOTSTRAP_TOKEN` as a
-Cloudflare staging secret. Send it in `X-Bootstrap-Token` to
-`POST /api/internal/bootstrap-admin` with `name`, `email`, and `password`. The endpoint
-uses Better Auth password hashing and returns `409` after an admin exists. Remove the
-old token by rotating the bootstrap secret after setup; keep the secret configured
-because deployment validation requires its name. Secret changes are remote release
-operations and need task authorization. Never place the token or password in Git,
-Swagger examples, or shell history. Failed promotion removes the newly created
-staff account and its dependent credentials/sessions; a cleanup failure is logged
-as `bootstrap_admin_cleanup_failed` for operator follow-up.
+Chạy `pnpm dev`, mở `/api/docs` để dùng Swagger UI.
+OpenAPI 3.0.3 dạng JSON nằm ở `/api/openapi.json`.
+Tài liệu mô tả API công khai, Staff, Admin và Better Auth, gồm cơ chế cookie,
+bearer token và bootstrap token.
 
-## Cloudflare work
+Các nhóm giữ đúng tên trong giao diện: Health, Auth, Events, Registrations,
+Tickets, Check-in, Admin Events, Admin Staff và Bootstrap.
+Nhóm được mở sẵn, chi tiết operation thu gọn; ô filter tìm theo tên nhóm hoặc path.
+Trong **Authorize**, chọn `bootstrapToken` để gửi `X-Bootstrap-Token` khi bootstrap.
+Bootstrap token tách biệt với bearer token và session đăng nhập.
 
-Local development and `pnpm check` use the local Workers runtime and deployment
-dry run. Contributors do not need a Cloudflare account or production resources
-for these commands. Cloudflare login/account permissions are needed only when an
-explicit task uses remote resources, staging, or deployment. The project lead
-will coordinate shared access then; do not provision personal resources during
-onboarding. `pnpm deploy` is a real remote operation, not an onboarding step.
+Tab **Schema** mô tả field bắt buộc/tùy chọn, kiểu dữ liệu, độ dài, pattern,
+enum và mô tả. Schema của ứng dụng được sinh từ Zod validator của route.
+Điều kiện giữa các field, ví dụ `endTime > startTime`, được giải thích trong mô tả.
+Phần **Responses** liệt kê DTO thành công, field nullable, mảng, phân trang,
+đơn vị timestamp và các lỗi liên quan. Chọn ví dụ lỗi để xem code và cấu trúc JSON.
+Hủy đăng ký thành công trả `204` không có JSON.
+Schema thành công/lỗi của auth tách khỏi contract nghiệp vụ.
 
-Use the Local Explorer URL advertised by the dev server to inspect local bindings,
-storage, traces, or logs when debugging. Its API prefix is
-`/cdn-cgi/local/explorer/api/`:
+Khi thử Swagger, dùng **bearerAuth**. Đăng nhập cùng origin cũng có thể đặt cookie
+HttpOnly qua trình duyệt, nhưng Swagger không tự đặt header `Cookie` từ ô Authorize.
+Tên cookie dựa trên auth URL: `better-auth.session_token` với HTTP,
+có tiền tố `__Secure-` với HTTPS.
+`get-session` cho phép truy cập chưa đăng nhập và trả `200 null` nếu session không
+hợp lệ. Khi đổi tài khoản, đăng xuất và chọn **Logout** trong bearerAuth trước khi
+nhập token mới; bearer cũ có thể được ưu tiên hơn cookie mới.
+Mỗi operation nêu rõ cần Admin, Staff, quyền công khai hay bootstrap token.
+DTO đăng ký và claim vé nằm ở [shared API types](../../src/shared/types/api.ts);
+xem thêm [backend design](../architecture/backend-design.md#45-danh-sách-endpoints-nghiệp-vụ-sự-kiện--đăng-ký).
 
-| Relative endpoint                        | Purpose                                               |
-| ---------------------------------------- | ----------------------------------------------------- |
-| `GET local/workers`                      | Workers and bindings                                  |
-| `GET storage/kv/namespaces`              | KV namespaces                                         |
-| `GET d1/database`                        | D1 databases                                          |
-| `GET r2/buckets`                         | R2 buckets                                            |
-| `GET workers/durable_objects/namespaces` | Durable Object namespaces                             |
-| `GET workflows`                          | Workflows                                             |
-| `POST local/observability/query`         | Read-only SELECT/WITH queries over `spans` and `logs` |
+Để tạo Admin đầu tiên trên staging:
 
-For example, send `{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}`
-to the query endpoint. Read log attributes through `json(attributes)`.
-`POST local/observability/clear` removes captured evidence; use it deliberately.
-Fetch the full schema at the API prefix only when the listed routes are insufficient.
+1. Lưu `INITIAL_ADMIN_BOOTSTRAP_TOKEN` riêng cho staging thành secret Cloudflare.
+2. Mở `/api/docs` trên staging, nhập token vào **Authorize → bootstrapToken**.
+3. Gọi `POST /api/internal/bootstrap-admin` với `name`, `email` và `password`.
+4. Đăng nhập Admin vừa tạo; sau đó đổi bootstrap secret sang giá trị ngẫu nhiên
+   mới. Giữ tên secret trong cấu hình vì deploy yêu cầu tên này.
 
-Do not assume Node APIs work in Workers without checking compatibility.
-Retrieve limits from the affected product's current `/platform/limits/` page.
+Endpoint dùng password hashing của Better Auth và trả `409` nếu đã có Admin.
+Thay đổi secret là thao tác release remote, cần quyền và phạm vi công việc phù hợp.
+Không lưu token hoặc mật khẩu vào Git, ví dụ Swagger hay shell history.
+Nếu bước cấp quyền Admin thất bại, endpoint xóa tài khoản Staff vừa tạo và các
+credential/session liên quan. Nếu cleanup lỗi, log có
+`bootstrap_admin_cleanup_failed` để người vận hành kiểm tra.
 
-- [Workers docs](https://developers.cloudflare.com/workers/) and [docs MCP](https://docs.mcp.cloudflare.com/mcp)
-- [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/)
-- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
-- [Generated types](https://developers.cloudflare.com/workers/wrangler/commands/#types)
-- [Node.js compatibility](https://developers.cloudflare.com/workers/runtime-apis/nodejs/)
-- [Worker errors](https://developers.cloudflare.com/workers/observability/errors/) — for error 1102, also retrieve current Workers limits
-- Product references: `/kv/`, `/r2/`, `/d1/`, `/durable-objects/`, `/queues/`, `/vectorize/`, `/workers-ai/`, `/agents/` on developers.cloudflare.com
-- If introduced: [Durable Objects rules](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) and [Workflows rules](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
-- [Biome configuration](https://biomejs.dev/reference/configuration/)
+<a id="cloudflare-work"></a>
 
-## Team workflow
+## Làm việc với Cloudflare
 
-1. Start with a clean working tree. Run `git switch main`, then
-   `git pull --ff-only origin main` to update it.
-2. Create a task branch, for example `git switch -c docs/contributor-notes`.
-   Use a short descriptive name; `feat/`, `fix/`, `chore/`, and `docs/` are useful prefixes.
-3. Make scoped changes, stage the intended files, and commit them. Coordinate
-   shared-file changes with the lead.
-4. Run relevant checks during development and `pnpm check` before opening the PR.
-5. Push the task branch with `git push -u origin HEAD`.
-6. Open a pull request against `main` using the
-   [PR template](../../.github/pull_request_template.md). Include the purpose,
-   verification results, and any documentation impact.
-7. Request review from the lead or a teammate and address their feedback.
-8. Merge only after CI passes and the review is approved. Keep changes to `main`
-   in reviewed PRs.
+Local và `pnpm check` dùng Workers runtime local và deployment dry run,
+không cần tài khoản Cloudflare hay tài nguyên production.
+Chỉ cần đăng nhập và quyền Cloudflare khi công việc yêu cầu dùng remote,
+staging hoặc deploy. Trưởng nhóm phối hợp cấp quyền;
+không tự tạo tài nguyên cá nhân chỉ để bắt đầu phát triển.
+`pnpm deploy` thay đổi bản chạy trên Cloudflare, không phải bước cài môi trường local.
 
-Each developer owns and understands their modules. AI agents assist implementation
-and must follow [AGENTS.md](../../AGENTS.md); their code still needs human review
-and verification. A task is not complete merely because an agent says it is.
-See [agent tooling](agents.md) for the existing skills and usage guidance.
+Khi debug, dùng URL Local Explorer do dev server in ra để xem binding, storage,
+trace và log local. API prefix là `/cdn-cgi/local/explorer/api/`:
 
-CI uses `.node-version`, the pinned package manager, a frozen lockfile, and
-`pnpm check`. It never deploys and needs no Cloudflare credentials.
-The quality gate includes tooling and Worker/D1 integration tests.
-Check the actual GitHub Actions run for hosted verification; local checks alone
-do not establish a hosted CI result. Deployments and remote resource changes need
-separate task authorization.
+| Endpoint tương đối                       | Chức năng                                            |
+| ---------------------------------------- | ---------------------------------------------------- |
+| `GET local/workers`                      | Worker và binding                                    |
+| `GET storage/kv/namespaces`              | KV namespace                                         |
+| `GET d1/database`                        | Database D1                                          |
+| `GET r2/buckets`                         | R2 bucket                                            |
+| `GET workers/durable_objects/namespaces` | Durable Object namespace                             |
+| `GET workflows`                          | Workflow                                             |
+| `POST local/observability/query`         | Truy vấn SELECT/WITH, chỉ đọc bảng `spans` và `logs` |
+
+Ví dụ body gửi đến endpoint query:
+
+```json
+{
+  "sql": "SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"
+}
+```
+
+Đọc thuộc tính log bằng `json(attributes)`. `POST local/observability/clear` xóa
+bằng chứng local đã thu thập; chỉ dùng khi chủ động muốn xóa.
+Nếu các route trên chưa đủ, lấy schema đầy đủ tại API prefix.
+
+Không mặc định mọi Node API đều chạy được trong Workers; kiểm tra compatibility.
+Tra hạn mức hiện tại ở trang `/platform/limits/` của đúng sản phẩm.
+
+- [Workers](https://developers.cloudflare.com/workers/) và
+  [docs MCP](https://docs.mcp.cloudflare.com/mcp).
+- [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/).
+- [Cấu hình Wrangler](https://developers.cloudflare.com/workers/wrangler/configuration/).
+- [Sinh types](https://developers.cloudflare.com/workers/wrangler/commands/#types).
+- [Node.js compatibility](https://developers.cloudflare.com/workers/runtime-apis/nodejs/).
+- [Worker errors](https://developers.cloudflare.com/workers/observability/errors/):
+  gặp lỗi 1102 thì kiểm tra thêm hạn mức Workers hiện tại.
+- Các sản phẩm khác trên developers.cloudflare.com: `/kv/`, `/r2/`, `/d1/`,
+  `/durable-objects/`, `/queues/`, `/vectorize/`, `/workers-ai/`, `/agents/`.
+- Nếu dùng Durable Objects, đọc
+  [best practices](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/).
+  Nếu dùng Workflows, đọc
+  [quy tắc Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
+- [Cấu hình Biome](https://biomejs.dev/reference/configuration/).
+
+<a id="team-workflow"></a>
+
+## Quy trình làm việc nhóm
+
+1. Bắt đầu khi working tree sạch. Chạy `git switch main`, rồi
+   `git pull --ff-only origin main`. Nếu còn thay đổi, lưu công việc trước;
+   không reset hoặc ghi đè để làm sạch.
+2. Tạo branch cho việc đang làm, ví dụ `git switch -c docs/contributor-notes`.
+   Agent tạo branch theo quy định trong `AGENTS.md` và cấu hình của phiên làm việc.
+3. Sửa trong phạm vi cần thiết, stage đúng file và commit.
+   Trao đổi với trưởng nhóm khi nhiều người cùng sửa một file.
+4. Chạy kiểm tra phù hợp lúc phát triển và `pnpm check` trước khi mở PR.
+5. Push bằng `git push -u origin HEAD`.
+6. Mở PR vào `main` theo [PR template](../../.github/pull_request_template.md),
+   nêu mục đích, kết quả kiểm tra thực tế và tài liệu liên quan.
+7. Nhờ trưởng nhóm hoặc thành viên khác review; xử lý phản hồi.
+8. Chỉ merge sau khi CI thành công và review được duyệt.
+   Mọi thay đổi vào `main` đi qua PR đã review.
+
+Mỗi thành viên chịu trách nhiệm hiểu module của mình.
+AI agent hỗ trợ triển khai và phải theo [AGENTS.md](../../AGENTS.md);
+code do AI viết vẫn cần người review và kiểm chứng.
+Xem [hướng dẫn agent tooling](agents.md) để chọn skill phù hợp.
+Không coi công việc hoàn tất chỉ vì agent nói đã xong.
+
+CI dùng `.node-version`, pnpm đã cố định, frozen lockfile và `pnpm check`.
+CI không deploy và không cần credential Cloudflare.
+Quality gate gồm tooling test và integration test Worker/D1.
+Muốn xác nhận CI trên GitHub, xem run thực tế; kết quả local không chứng minh CI
+đã chạy thành công. Push, deploy và thay đổi tài nguyên remote cần được cho phép
+trong phạm vi công việc.

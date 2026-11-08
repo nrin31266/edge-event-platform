@@ -1,5 +1,78 @@
 # Architecture overview
 
+## Source organization
+
+The application is a **modular monolith** with one deployment boundary.
+The React frontend is organized by feature. The Hono backend uses route modules,
+shared authentication middleware, database access, and focused services.
+Route handlers currently own validation, use-case orchestration, and SQL access.
+
+```text
+src/
+  react-app/
+    main.tsx                  Browser entry and router setup
+    App.tsx                   Public, ticket, Staff and Admin route selection
+    components/               Shared UI and navigation primitives
+      ui/                     Installed shadcn collection
+    features/
+      events/                 Public event browsing
+      registration/           Registration form and private receipt
+      tickets/                Ticket claim, QR and cancellation
+      checkin/                Staff workspace and camera scanner
+      admin/                  Internal shell, Admin access and shared request UI
+        api.ts                Cookie/no-store HTTP transport and error class
+        use-admin-request.ts  Abortable reads, retry and refresh state
+        admin-ui.tsx          Shared headings, loading, empty/error and pagination
+        events/               Event forms, lists, registrations and assignments
+        staff/                Staff account management
+        analytics/            Attendance reports
+    hooks/                    Browser/UI hooks shared outside features
+    lib/                      UI utilities
+  worker/
+    index.ts                  Hono entry, common errors and route composition
+    auth.ts                   Request-scoped Better Auth factory
+    openapi.ts                API documentation and security schemes
+    openapi-schemas.ts        OpenAPI response/request schema definitions
+    middlewares/              Server authentication and role checks
+    routes/
+      admin/
+        index.ts              Admin guard, then child route composition
+        events.ts             Event list, create, detail and update
+        registrations.ts      Admin registration listing
+        analytics.ts          Per-event attendance queries
+        staff.ts              Staff account creation and listing
+        assignments.ts        Event/Staff assignment management
+        dashboard.ts          Aggregate dashboard queries
+      events.ts               Public event discovery
+      registrations.ts        Public registration and cancellation
+      tickets.ts              Token-protected ticket claims
+      staff.ts                Authorized Staff event discovery
+      checkin.ts              Check-in and atomic audit writes
+      bootstrap.ts            First-Admin bootstrap
+    db/                       Drizzle schema and D1 adapter
+    services/                 Brevo integration and ticket email rendering
+    utils/                    HTTP errors, pagination, search and crypto helpers
+  shared/                     Browser-safe schemas and API contracts
+```
+
+Start with a feature's page, then its `api.ts`, the matching Worker route, and
+the schema it uses. Keep feature-specific state and presentation together.
+Admin's request hook and UI also serve the internal Staff workspace; they live
+at the Admin root rather than inside event management. Event-specific badges
+remain in `admin/events/event-ui.tsx`.
+
+`worker/routes/admin/index.ts` installs authentication and the Admin-role guard
+before mounting every child router. Child modules must remain behind that entry
+point. `routes/staff.ts` serves Staff event access; `routes/admin/staff.ts` manages
+Staff accounts. These are separate capabilities with different permissions.
+
+Dependencies flow from browser code to shared contracts and HTTP APIs, and from
+Worker routes to shared schemas, middleware, database and services. React never
+imports Worker/database modules; shared code imports neither application.
+Registration, cancellation and check-in keep their conditional D1 statements
+and batch order together because those operations enforce atomic invariants.
+The ticket page is owned only by `features/tickets/`.
+
 ## Implemented foundation
 
 ```text

@@ -33,7 +33,7 @@ import {
   type EventFormValues,
 } from "./form-model";
 import { adminEventHref } from "./navigation";
-import { AdminRequestError } from "./event-ui";
+import { AdminRequestError } from "../admin-ui";
 import { AdminMutationAccess } from "../mutation-access";
 import { EventCover } from "../../events/event-cover";
 import { imageUrlSchema } from "../../../../shared/schemas/event";

@@ -5,13 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { formatEventDate, formatEventTime } from "../../events/format";
 import { adminEventsApi } from "./api";
-import {
-  AdminHeading,
-  AdminLoading,
-  AdminRequestError,
-  EventBadge,
-} from "./event-ui";
-import { useAdminRequest } from "./use-admin-request";
+import { AdminHeading, AdminLoading, AdminRequestError } from "../admin-ui";
+import { EventBadge } from "./event-ui";
+import { useAdminRequest } from "../use-admin-request";
 import { adminEventHref } from "./navigation";
 import { AdminEventForm } from "./event-form";
 import { EventAssignments } from "./event-assignments";

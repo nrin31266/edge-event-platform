@@ -8,7 +8,7 @@ import { parseAdminEventRoute } from "../../src/react-app/features/admin/events/
 import {
   runAdminRequest,
   type AdminRequestState,
-} from "../../src/react-app/features/admin/events/use-admin-request";
+} from "../../src/react-app/features/admin/use-admin-request";
 import type { AdminEventList } from "../../src/react-app/features/admin/events/api";
 import {
   createEventSubmitter,

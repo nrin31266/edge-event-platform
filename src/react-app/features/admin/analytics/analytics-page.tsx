@@ -21,9 +21,9 @@ import {
   AdminEmpty,
   AdminRequestError,
   AdminPagination,
-  EventBadge,
-} from "../events/event-ui";
-import { useAdminRequest } from "../events/use-admin-request";
+} from "../admin-ui";
+import { EventBadge } from "../events/event-ui";
+import { useAdminRequest } from "../use-admin-request";
 import { EventNav } from "../events/event-nav";
 import { adminEventHref } from "../events/navigation";
 import { analyticsHref, parseAnalyticsQuery } from "./navigation";

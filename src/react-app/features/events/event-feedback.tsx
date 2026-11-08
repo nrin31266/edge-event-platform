@@ -110,11 +110,13 @@ export function EventEmpty({
   description,
   href,
   action,
+  onAction,
 }: {
   title: string;
   description: string;
   href?: string;
   action?: string;
+  onAction?: () => void;
 }) {
   return (
     <Empty className="min-h-80 border">
@@ -127,7 +129,13 @@ export function EventEmpty({
         </EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
-      {href ? (
+      {onAction ? (
+        <EmptyContent>
+          <Button variant="outline" onClick={onAction}>
+            {action}
+          </Button>
+        </EmptyContent>
+      ) : href ? (
         <EmptyContent>
           <Button
             variant="outline"

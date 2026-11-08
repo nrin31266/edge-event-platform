@@ -22,14 +22,14 @@ import {
 import { formatEventDate, formatEventTime } from "../../events/format";
 import { adminEventsApi } from "./api";
 import { adminEventHref } from "./navigation";
-import { useAdminRequest } from "./use-admin-request";
+import { useAdminRequest } from "../use-admin-request";
 import {
   AdminHeading,
   AdminLoading,
   AdminRequestError,
   AdminEmpty,
   AdminPagination,
-} from "./event-ui";
+} from "../admin-ui";
 
 const registrationLabels = {
   confirmed: "Đã xác nhận",
@@ -73,6 +73,7 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
       </AdminHeading>
       <EventNav id={id} active="registrations" />
       <Form
+        key={`${query}:${status}`}
         action={adminEventHref(id, "registrations")}
         className="flex flex-wrap items-end gap-3"
       >

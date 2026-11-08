@@ -81,6 +81,33 @@ afterEach(async () => {
     await env.DB.prepare("DELETE FROM users WHERE id=?").bind(id).run();
 });
 
+it("keeps every Admin route group behind authentication and the Admin role", async () => {
+  const endpoints = [
+    ["GET", "/admin/dashboard"],
+    ["GET", "/admin/events"],
+    ["POST", "/admin/events"],
+    ["GET", "/admin/events/missing"],
+    ["PATCH", "/admin/events/missing"],
+    ["GET", "/admin/events/missing/registrations"],
+    ["GET", "/admin/events/missing/analytics"],
+    ["GET", "/admin/events/missing/staff"],
+    ["POST", "/admin/events/missing/staff"],
+    ["DELETE", "/admin/events/missing/staff/missing"],
+    ["GET", "/admin/staff"],
+    ["POST", "/admin/staff"],
+  ] as const;
+  for (const [method, path] of endpoints) {
+    const anonymous = await call(path, "", method);
+    expect(anonymous.status, `${method} ${path}: anonymous`).toBe(401);
+    expect(await anonymous.json()).toMatchObject({
+      error: { code: "UNAUTHENTICATED" },
+    });
+    const staff = await call(path, staffToken, method);
+    expect(staff.status, `${method} ${path}: Staff`).toBe(403);
+    expect(await staff.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+  }
+});
+
 it("generates a Vietnamese slug, preserves it on rename and roundtrips an optional cover", async () => {
   const event = await create({ imageUrl: "https://example.test/cover.jpg" });
   expect(event.slug).toMatch(/^dem-hoi-dien-toan-[a-z0-9]+$/);
@@ -283,6 +310,91 @@ it("filters literal search characters across pages and excludes unpublished Staf
     (await call(`/admin/events/${literal.id}/registrations?status=unknown`))
       .status,
   ).toBe(400);
+});
+
+it.each([
+  "a".repeat(49),
+  "a".repeat(100),
+  "%".repeat(25),
+  "_".repeat(25),
+  "\\".repeat(25),
+  "ộ".repeat(17),
+  "ộ".repeat(100),
+])("searches long literal text on every listing: %s", async (q) => {
+  const event = await create({ title: q });
+  await call(`/admin/events/${event.id}`, adminToken, "PATCH", {
+    status: "published",
+  });
+  await call(`/admin/events/${event.id}/staff`, adminToken, "POST", {
+    staffId,
+  });
+  await env.DB.prepare(
+    "INSERT INTO registrations (id,event_id,attendee_name,attendee_email,ticket_code,qr_token_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,'confirmed',?,?)",
+  )
+    .bind(
+      `${prefix}_search`,
+      event.id,
+      q,
+      "search@example.test",
+      `${prefix}_code`,
+      crypto.randomUUID(),
+      1,
+      1,
+    )
+    .run();
+  for (const path of [
+    "/events",
+    "/admin/events",
+    "/staff/events",
+    `/admin/events/${event.id}/registrations`,
+  ]) {
+    const response = await call(
+      `${path}?q=${encodeURIComponent(q)}`,
+      path === "/staff/events" ? staffToken : adminToken,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      [path.endsWith("/registrations") ? "registrations" : "events"]: [
+        expect.objectContaining({
+          id: path.endsWith("/registrations") ? `${prefix}_search` : event.id,
+        }),
+      ],
+      pagination: { total: 1 },
+    });
+  }
+});
+
+it("preserves ASCII-only case folding and bound literal searches", async () => {
+  const event = await create({ title: "Cloud hội" });
+  await call(`/admin/events/${event.id}`, adminToken, "PATCH", {
+    status: "published",
+  });
+  for (const [q, total] of [
+    ["cloud", 1],
+    ["CLOUD", 1],
+    ["hội", 1],
+    ["HỘI", 0],
+    ["%' OR 1=1 --", 0],
+    ["", 1],
+  ] as const) {
+    const response = await call(`/events?q=${encodeURIComponent(q)}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ pagination: { total } });
+  }
+  for (const path of [
+    "/events",
+    "/admin/events",
+    "/staff/events",
+    `/admin/events/${event.id}/registrations`,
+  ])
+    expect(
+      (
+        await call(
+          `${path}?q=${"a".repeat(101)}`,
+          path === "/staff/events" ? staffToken : adminToken,
+        )
+      ).status,
+    ).toBe(400);
 });
 
 it("counts all active registrations once regardless of multiple Staff assignments", async () => {

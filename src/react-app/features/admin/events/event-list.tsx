@@ -25,15 +25,15 @@ import {
 } from "../../events/format";
 import { adminEventsApi, statusLabels, type EventStatus } from "./api";
 import { adminEventHref } from "./navigation";
-import { useAdminRequest } from "./use-admin-request";
+import { useAdminRequest } from "../use-admin-request";
 import {
   AdminHeading,
   AdminLoading,
   AdminRequestError,
   AdminEmpty,
   AdminPagination,
-  EventBadge,
-} from "./event-ui";
+} from "../admin-ui";
+import { EventBadge } from "./event-ui";
 
 export function AdminEventList({
   page,

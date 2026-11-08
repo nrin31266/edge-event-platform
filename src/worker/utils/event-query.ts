@@ -6,9 +6,9 @@ export const searchQuerySchema = z.string().trim().max(100).default("");
 
 export function literalSearch(query: string, columns: AnySQLiteColumn[]) {
   if (!query) return undefined;
-  const pattern = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  // Avoid D1's 50-byte LIKE pattern limit; lower() preserves ASCII case folding.
   return sql`(${sql.join(
-    columns.map((column) => sql`${column} LIKE ${pattern} ESCAPE ${"\\"}`),
+    columns.map((column) => sql`instr(lower(${column}), lower(${query})) > 0`),
     sql` OR `,
   )})`;
 }
