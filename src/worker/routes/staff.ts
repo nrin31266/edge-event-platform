@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, count, eq, exists, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, sql, isNull } from "drizzle-orm";
 import { getDb, events, eventStaff, registrations } from "../db";
 import { authMiddleware, requireRole } from "../middlewares/auth";
 import { apiError } from "../utils/http";
@@ -33,6 +33,7 @@ staffRoutes.get("/events", async (c) => {
   if (!pagination || !query.success)
     return apiError(c, 400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
   const filter = and(
+    isNull(events.deletedAt),
     eq(events.status, "published"),
     literalSearch(query.data, [events.title, events.location]),
     user.role === "admin"
@@ -77,7 +78,11 @@ staffRoutes.get("/events/:id", async (c) => {
     .select(columns)
     .from(events)
     .where(
-      and(eq(events.id, c.req.param("id")), eq(events.status, "published")),
+      and(
+        eq(events.id, c.req.param("id")),
+        eq(events.status, "published"),
+        isNull(events.deletedAt),
+      ),
     );
   if (!event) return apiError(c, 404, "NOT_FOUND", "Sự kiện không mở tiếp đón");
   if (user.role !== "admin") {

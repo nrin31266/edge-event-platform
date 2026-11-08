@@ -20,7 +20,11 @@ import { formatEventDate, formatEventSchedule } from "./format";
 import { EventCover } from "./event-cover";
 import { eventContextSearch } from "./navigation";
 
-export function EventAvailability({ event }: { event: PublicEvent }) {
+export function EventAvailability({
+  event,
+}: {
+  event: Pick<PublicEvent, "endTime" | "isFull">;
+}) {
   return (
     <Badge
       variant={
@@ -84,13 +88,24 @@ export function EventCard({
               {event.title}
             </Link>
           </h3>
-          <p className="text-sm text-muted-foreground">
-            {formatEventSchedule(event.startTime, event.endTime)}
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <RiCalendarLine
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span>{formatEventSchedule(event.startTime, event.endTime)}</span>
           </p>
-          <p className="break-words text-sm text-muted-foreground">
-            {event.location}
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <RiMapPinLine
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <span className="min-w-0 break-words">{event.location}</span>
           </p>
-          <Link to={href} className="mt-1 text-sm font-medium text-primary">
+          <Link
+            to={href}
+            className="mt-1 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          >
             Xem chi tiết
           </Link>
         </div>

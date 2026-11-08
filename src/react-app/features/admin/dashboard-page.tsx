@@ -1,3 +1,4 @@
+import { RiLayoutGridLine } from "@remixicon/react";
 import { Link } from "react-router";
 import { lazy, Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,7 +51,7 @@ export function DashboardPage() {
   const { state, retry, isRefreshing } = useAdminRequest(fetchDashboard);
   return (
     <>
-      <AdminHeading title="Tổng quan">
+      <AdminHeading title="Tổng quan" icon={RiLayoutGridLine}>
         <RefreshButton onClick={retry} busy={isRefreshing} />
         <Button nativeButton={false} render={<Link to="/admin/events/new" />}>
           <RiAddLine aria-hidden="true" data-icon="inline-start" />

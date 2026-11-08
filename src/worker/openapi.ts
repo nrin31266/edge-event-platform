@@ -231,7 +231,7 @@ export const openApiSpec = {
         ...protectedOperation(
           "Admin Staff",
           "Remove one assignment",
-          "Admin. Gỡ một cặp; không xóa Staff, các phân công khác hoặc audit. Cặp đã vắng vẫn trả 204.",
+          "Admin. Gỡ một cặp; không xóa Staff, các phân công khác hoặc audit. Cặp đã vắng vẫn trả 204 nếu sự kiện còn hoạt động. Sự kiện đã xoá trả 409, kể cả khi xoá đồng thời với thao tác gỡ.",
         ),
         parameters: [
           eventIdParameter,
@@ -244,7 +244,12 @@ export const openApiSpec = {
         ],
         responses: {
           "204": { description: "Phân công đã vắng" },
-          ...errors({ 401: ["UNAUTHENTICATED"], 403: ["FORBIDDEN"] }),
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+            409: ["CONFLICT"],
+          }),
         },
       },
     },
@@ -460,7 +465,7 @@ export const openApiSpec = {
         ...protectedOperation(
           "Admin Events",
           "List all events",
-          "Admin. Danh sách sự kiện ở mọi trạng thái.",
+          "Admin. Mặc định bỏ qua sự kiện đã xoá; dùng status=deleted để xem lịch sử.",
         ),
         parameters: [
           searchParameter,
@@ -471,7 +476,14 @@ export const openApiSpec = {
             schema: {
               type: "string",
               default: "all",
-              enum: ["all", "draft", "published", "completed", "cancelled"],
+              enum: [
+                "all",
+                "draft",
+                "published",
+                "completed",
+                "cancelled",
+                "deleted",
+              ],
             },
           },
           ...paginationParameters(10, 50),
@@ -492,7 +504,7 @@ export const openApiSpec = {
         ...protectedOperation(
           "Admin Events",
           "Create event",
-          "Admin. Tạo draft; backend tự sinh slug khi bỏ trống. Đổi title giữ nguyên slug. Có thể gửi slug explicit để tương thích client cũ. Dùng PATCH để publish.",
+          "Admin. Tạo draft mặc định hoặc gửi status=published để công bố ngay. Không nhận trạng thái kết thúc khi tạo. Backend tự sinh slug khi bỏ trống; đổi title giữ nguyên slug. Có thể gửi slug explicit để tương thích client cũ.",
         ),
         requestBody: request("CreateEventInput", {
           title: "New local event",
@@ -513,6 +525,22 @@ export const openApiSpec = {
       },
     },
     "/api/admin/events/{id}": {
+      delete: {
+        ...protectedOperation(
+          "Admin Events",
+          "Delete event",
+          "Admin. Xoá mềm, ngừng đăng ký/check-in và giữ lịch sử. Gọi lại không đổi thời điểm xoá.",
+        ),
+        parameters: [eventIdParameter],
+        responses: {
+          "200": response("AdminEvent", "Sự kiện đã xoá, có deletedAt."),
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+          }),
+        },
+      },
       get: {
         ...protectedOperation(
           "Admin Events",

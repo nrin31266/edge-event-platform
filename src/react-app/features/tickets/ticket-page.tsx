@@ -5,6 +5,12 @@ import {
   RiRefreshLine,
   RiTicketLine,
   RiInformationLine,
+  RiUserLine,
+  RiCalendarLine,
+  RiTimeLine,
+  RiMapPinLine,
+  RiCheckboxCircleLine,
+  RiCloseCircleLine,
 } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -213,7 +219,8 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
             <div className="flex min-w-0 flex-col gap-6">
               <dl className="flex flex-col gap-5">
                 <div>
-                  <dt className="text-sm text-muted-foreground">
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RiUserLine aria-hidden="true" className="size-4" />
                     Người tham dự
                   </dt>
                   <dd className="mt-1 font-medium break-words">
@@ -221,13 +228,19 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Mã vé</dt>
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RiTicketLine aria-hidden="true" className="size-4" />
+                    Mã vé
+                  </dt>
                   <dd className="mt-1 text-xl font-semibold break-all">
                     {ticket.ticketCode}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Bắt đầu</dt>
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RiCalendarLine aria-hidden="true" className="size-4" />
+                    Bắt đầu
+                  </dt>
                   <dd className="mt-1">
                     <time
                       dateTime={new Date(ticket.event.startTime).toISOString()}
@@ -238,7 +251,10 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Kết thúc</dt>
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RiTimeLine aria-hidden="true" className="size-4" />
+                    Kết thúc
+                  </dt>
                   <dd className="mt-1">
                     <time
                       dateTime={new Date(ticket.event.endTime).toISOString()}
@@ -249,13 +265,20 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-muted-foreground">Địa điểm</dt>
+                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <RiMapPinLine aria-hidden="true" className="size-4" />
+                    Địa điểm
+                  </dt>
                   <dd className="mt-1 break-words">{ticket.event.location}</dd>
                 </div>
                 {ticket.status === "checked_in" &&
                 ticket.checkedInAt !== null ? (
                   <div>
-                    <dt className="text-sm text-muted-foreground">
+                    <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <RiCheckboxCircleLine
+                        aria-hidden="true"
+                        className="size-4"
+                      />
                       Đã check-in lúc
                     </dt>
                     <dd className="mt-1">
@@ -300,6 +323,10 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                   disabled={cancelling}
                   onClick={() => setConfirming(true)}
                 >
+                  <RiCloseCircleLine
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                  />
                   Hủy đăng ký
                 </Button>
               ) : null}

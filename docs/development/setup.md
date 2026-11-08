@@ -289,6 +289,10 @@ rồi kích hoạt phiên bản mới. Các secret đã lưu được giữ lạ
 Deploy code không tự chạy migration, không chép dữ liệu local lên D1,
 và không push Git.
 
+Bản cập nhật có xoá sự kiện cần migration `0004_event_soft_delete.sql`.
+Chạy migration staging trước khi deploy code mới, theo lệnh migration ở trên.
+Migration giữ nguyên các sự kiện và dữ liệu đăng ký hiện có.
+
 ### Khởi tạo Cloudflare lần đầu
 
 **Bỏ qua phần này nếu đang cập nhật staging hiện có của nhóm.**

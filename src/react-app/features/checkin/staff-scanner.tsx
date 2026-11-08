@@ -1,3 +1,4 @@
+import { RiCameraLine, RiCameraOffLine, RiQrScan2Line } from "@remixicon/react";
 import {
   lazy,
   Suspense,
@@ -32,11 +33,13 @@ export function StaffScanner({
   onExpired,
   onForbidden,
   onSuccess,
+  canScan,
 }: {
   eventId: string;
   onExpired: () => void;
   onForbidden?: () => void;
   onSuccess?: () => void;
+  canScan: () => boolean;
 }) {
   const [payload, setPayload] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -67,7 +70,7 @@ export function StaffScanner({
     async (raw: string) => {
       // Capture this mount's lifetime, including across Strict Mode effect restarts.
       const lifetime = lifecycle.current;
-      if (!lifetime.active || inFlight.current) return;
+      if (!lifetime.active || inFlight.current || !canScan()) return;
       setCameraOpen(false);
       setPayload("");
       const scan = parseScan(eventId, raw);
@@ -115,7 +118,7 @@ export function StaffScanner({
         if (lifetime.active) inFlight.current = false;
       }
     },
-    [eventId, onExpired, onForbidden, onSuccess],
+    [eventId, onExpired, onForbidden, onSuccess, canScan],
   );
 
   function submitManual(event: FormEvent<HTMLFormElement>) {
@@ -128,12 +131,18 @@ export function StaffScanner({
       <Button
         type="button"
         variant={cameraOpen ? "outline" : "default"}
-        disabled={!eventId.trim() || pending}
+        disabled={!eventId.trim() || pending || !canScan()}
         onClick={() => {
+          if (!canScan()) return;
           setResult(null);
           setCameraOpen(!cameraOpen);
         }}
       >
+        {cameraOpen ? (
+          <RiCameraOffLine aria-hidden="true" data-icon="inline-start" />
+        ) : (
+          <RiCameraLine aria-hidden="true" data-icon="inline-start" />
+        )}
         {cameraOpen ? "Tắt camera" : result ? "Quét lại" : "Mở camera"}
       </Button>
       {cameraOpen && (
@@ -148,6 +157,8 @@ export function StaffScanner({
             <FieldLabel htmlFor="manual-token">Nhập mã QR thủ công</FieldLabel>
             <Input
               id="manual-token"
+              name="qrToken"
+              spellCheck={false}
               type="password"
               autoComplete="off"
               value={payload}
@@ -159,9 +170,14 @@ export function StaffScanner({
             variant="outline"
             type="submit"
             disabled={
-              pending || cameraOpen || !eventId.trim() || !payload.trim()
+              pending ||
+              cameraOpen ||
+              !eventId.trim() ||
+              !payload.trim() ||
+              !canScan()
             }
           >
+            <RiQrScan2Line aria-hidden="true" data-icon="inline-start" />
             Xác thực mã nhập
           </Button>
         </FieldGroup>

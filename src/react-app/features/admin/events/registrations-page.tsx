@@ -1,15 +1,20 @@
+import { AutoFilterForm } from "@/components/auto-filter-form";
 import { RefreshButton } from "@/components/refresh-button";
-import { Link, Form } from "react-router";
+import { Link } from "react-router";
 import { useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
+import { RiSearchLine, RiCloseLine } from "@remixicon/react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { EventNav } from "./event-nav";
 import {
   Table,
   TableHeader,
@@ -24,7 +29,6 @@ import { adminEventsApi } from "./api";
 import { adminEventHref } from "./navigation";
 import { useAdminRequest } from "../use-admin-request";
 import {
-  AdminHeading,
   AdminLoading,
   AdminRequestError,
   AdminEmpty,
@@ -40,54 +44,36 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
   const params = new URLSearchParams(window.location.search);
   const query = params.get("q") ?? "";
   const status = params.get("status") ?? "all";
-  // The registrations endpoint returns an empty list even for an unknown event;
-  // also load the event so a missing ID is correctly presented as 404.
   const load = useCallback(
-    async (signal: AbortSignal) => {
-      const [event, list] = await Promise.all([
-        adminEventsApi.get(id, signal),
-        adminEventsApi.registrations(id, page, signal, query, status),
-      ]);
-      return { event, ...list };
-    },
+    (signal: AbortSignal) =>
+      adminEventsApi.registrations(id, page, signal, query, status),
     [id, page, query, status],
   );
   const { state, retry, loadedAt, isRefreshing } = useAdminRequest(load);
   return (
     <>
-      <AdminHeading
-        title="Người đăng ký"
-        description={
-          state.status === "success"
-            ? state.data.event.title
-            : "Danh sách đăng ký của sự kiện."
-        }
-      >
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link to={adminEventHref(id)} />}
-        >
-          Quay lại sự kiện
-        </Button>
-      </AdminHeading>
-      <EventNav id={id} active="registrations" />
-      <Form
-        key={`${query}:${status}`}
+      <AutoFilterForm
         action={adminEventHref(id, "registrations")}
         className="flex flex-wrap items-end gap-3"
       >
-        <Field className="max-w-md">
+        <Field className="min-w-0 basis-full sm:max-w-md sm:flex-1 sm:basis-auto">
           <FieldLabel htmlFor="registration-search">
             Tìm người tham dự
           </FieldLabel>
-          <Input
-            id="registration-search"
-            name="q"
-            defaultValue={query}
-            maxLength={100}
-            placeholder="Tên, email hoặc mã vé"
-          />
+          <InputGroup>
+            <InputGroupAddon>
+              <RiSearchLine aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              id="registration-search"
+              type="search"
+              autoComplete="off"
+              name="q"
+              defaultValue={query}
+              maxLength={100}
+              placeholder="Tên, email hoặc mã vé"
+            />
+          </InputGroup>
         </Field>
         <Field className="w-auto">
           <FieldLabel htmlFor="registration-status">Trạng thái vé</FieldLabel>
@@ -104,9 +90,6 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" variant="outline">
-          Áp dụng
-        </Button>
         <RefreshButton onClick={retry} busy={isRefreshing} />
         {query || status !== "all" ? (
           <Button
@@ -114,10 +97,11 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
             nativeButton={false}
             render={<Link to={adminEventHref(id, "registrations")} />}
           >
+            <RiCloseLine aria-hidden="true" data-icon="inline-start" />
             Xóa bộ lọc
           </Button>
         ) : null}
-      </Form>
+      </AutoFilterForm>
       {state.status === "loading" ? (
         <AdminLoading />
       ) : state.status === "error" ? (

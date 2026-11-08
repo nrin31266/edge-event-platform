@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { RiTeamLine } from "@remixicon/react";
 import { RefreshButton } from "@/components/refresh-button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -61,10 +62,19 @@ function StaffList({ accounts }: { accounts: StaffAccount[] }) {
             {accounts.map((staff) => (
               <TableRow key={staff.id}>
                 <TableCell className="max-w-80 whitespace-normal">
-                  <p className="break-words font-medium">{staff.name}</p>
-                  <p className="mt-1 break-all text-muted-foreground">
-                    {staff.email}
-                  </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar>
+                      <AvatarFallback>
+                        {staff.name.slice(0, 2).toLocaleUpperCase("vi-VN")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="break-words font-medium">{staff.name}</p>
+                      <p className="mt-1 break-all text-muted-foreground">
+                        {staff.email}
+                      </p>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">Staff</Badge>
@@ -124,7 +134,7 @@ export function StaffManagementPage() {
   if (accessError) return <AdminRequestError error={accessError} />;
   return (
     <>
-      <AdminHeading title="Nhân sự">
+      <AdminHeading title="Nhân sự" icon={RiTeamLine}>
         <RefreshButton
           onClick={retry}
           busy={state.status === "loading" || isRefreshing}

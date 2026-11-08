@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import { getDb, events } from "../../db";
 import type { AppEnv } from "../../types";
 
@@ -12,20 +12,20 @@ dashboardRoutes.get("/dashboard", async (c) => {
   const activityStart = today - 13 * dayMs;
   const [counts, statuses, signups, checkins] = await c.env.DB.batch([
     c.env.DB.prepare(`SELECT
-      (SELECT COUNT(*) FROM events) AS totalEvents,
-      (SELECT COUNT(*) FROM registrations WHERE status != 'cancelled') AS totalRegistrations,
-      (SELECT COUNT(*) FROM registrations WHERE status = 'checked_in') AS totalCheckedIn,
+      (SELECT COUNT(*) FROM events WHERE deleted_at IS NULL) AS totalEvents,
+      (SELECT COUNT(*) FROM registrations WHERE status != 'cancelled' AND event_id IN (SELECT id FROM events WHERE deleted_at IS NULL)) AS totalRegistrations,
+      (SELECT COUNT(*) FROM registrations WHERE status = 'checked_in' AND event_id IN (SELECT id FROM events WHERE deleted_at IS NULL)) AS totalCheckedIn,
       (SELECT COUNT(*) FROM users WHERE role = 'staff') AS totalStaff`),
     c.env.DB.prepare(
-      "SELECT status, COUNT(*) AS count FROM events GROUP BY status",
+      "SELECT status, COUNT(*) AS count FROM events WHERE deleted_at IS NULL GROUP BY status",
     ),
     c.env.DB.prepare(`SELECT CAST((created_at + 25200000) / 86400000 AS INTEGER) * 86400000 - 25200000 AS day, COUNT(*) AS total
-      FROM registrations WHERE created_at >= ? AND created_at <= ? GROUP BY day`).bind(
+      FROM registrations WHERE event_id IN (SELECT id FROM events WHERE deleted_at IS NULL) AND created_at >= ? AND created_at <= ? GROUP BY day`).bind(
       activityStart,
       generatedAt,
     ),
     c.env.DB.prepare(`SELECT CAST((checked_in_at + 25200000) / 86400000 AS INTEGER) * 86400000 - 25200000 AS day, COUNT(*) AS total
-      FROM registrations WHERE status = 'checked_in' AND checked_in_at >= ? AND checked_in_at <= ? GROUP BY day`).bind(
+      FROM registrations WHERE status = 'checked_in' AND event_id IN (SELECT id FROM events WHERE deleted_at IS NULL) AND checked_in_at >= ? AND checked_in_at <= ? GROUP BY day`).bind(
       activityStart,
       generatedAt,
     ),
@@ -73,13 +73,19 @@ dashboardRoutes.get("/dashboard", async (c) => {
   const upcoming = await db
     .select(columns)
     .from(events)
-    .where(and(eq(events.status, "published"), gt(events.endTime, generatedAt)))
+    .where(
+      and(
+        eq(events.status, "published"),
+        gt(events.endTime, generatedAt),
+        isNull(events.deletedAt),
+      ),
+    )
     .orderBy(asc(events.startTime))
     .limit(5);
   const drafts = await db
     .select(columns)
     .from(events)
-    .where(eq(events.status, "draft"))
+    .where(and(eq(events.status, "draft"), isNull(events.deletedAt)))
     .orderBy(desc(events.updatedAt))
     .limit(5);
   return c.json({

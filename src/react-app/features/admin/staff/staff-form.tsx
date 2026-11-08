@@ -113,7 +113,11 @@ export function StaffForm({
   return (
     <Card className="min-w-0 self-start">
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <RiUserAddLine
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
           <h2 id="staff-create-title">Tạo tài khoản Staff</h2>
         </CardTitle>
         <CardDescription>

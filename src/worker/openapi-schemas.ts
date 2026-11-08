@@ -109,6 +109,7 @@ const derivedCapacity = {
   isFull: { type: "boolean" },
 };
 const adminEventFields = {
+  deletedAt: { ...timestamp, nullable: true },
   ...eventFields,
   status: eventStatus,
   createdBy: { ...text, nullable: true },
@@ -289,6 +290,7 @@ export const schemas = {
       startTime: timestamp,
       endTime: timestamp,
       status: eventStatus,
+      deletedAt: { ...timestamp, nullable: true },
     }),
     qrToken: {
       ...text,

@@ -170,6 +170,8 @@ describe("admin event form and HTTP boundary", () => {
     { ...values, maxCapacity: "1.5" },
     { ...values, endTime: values.startTime },
     { ...values, startTime: "invalid" },
+    { ...values, status: "completed" },
+    { ...values, status: "cancelled" },
   ])("validates with shared schemas before making a request", async (input) => {
     let calls = 0;
     const submit = createEventSubmitter(
@@ -198,6 +200,7 @@ describe("admin event form and HTTP boundary", () => {
         startTime: event.startTime,
         endTime: event.endTime,
         maxCapacity: 30,
+        status: "draft",
       });
       return Response.json(
         { ...event, status: "draft", currentRegistrations: 0 },

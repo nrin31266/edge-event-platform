@@ -129,7 +129,10 @@ assigned events; Admin can operate all published events. The selected route
 `/staff/events/:id/check-in` loads server-authorized metadata before mounting the
 scanner, with no manual event ID input. Many Staff can share an event and one Staff
 can handle many events. Session checks on entry, visibility/BFCache restore and
-expiry fail closed; hiding/logout/denial unmounts the camera. A 403 removes the
+expiry fail closed. Same-user revalidation retains the workspace, search focus,
+manual QR input and in-flight result, while a synchronous gate blocks new scans.
+Hiding unmounts the camera; logout, identity/role changes or denial discard the
+old workspace. A 403 removes the
 scanner; old-event/unmounted responses cannot update a new scanner. Network/5xx or
 malformed write responses show an unknown outcome and are never replayed automatically.
 The backend rechecks assignment in the atomic check-in UPDATE. See the
@@ -159,16 +162,19 @@ the business API error envelope. `200 null` is anonymous; only a validated,
 unexpired Admin session renders the shell. Initial loading and errors fail closed;
 Staff sees a denial with logout and a link back to the Staff workspace. Background
 revalidation of an unexpired cached Admin keeps the protected subtree mounted,
-hidden and inert, preserving dirty event forms and ownership of pending saves.
+visible without replacing the shell or sidebar with a loading screen, preserving
+dirty event forms and ownership of pending saves. Event fields remain editable;
+only mutation actions wait for verification.
 The mutation context denies new submits until access is confirmed, including
 programmatic submits and expiry checked at dispatch time. A user-ID key resets
 all protected state on identity changes; anonymous, expired, malformed or denied
-access removes it. Mobile sidebar portals are removed while the form is hidden.
+access removes it, including any preview portal. The sidebar and open mobile
+navigation remain mounted during routine background checks.
 Retryable background session failures (network/timeout, HTTP 408/429/5xx) retain
 only an already verified, matching and unexpired Admin owner in React memory.
 `use-admin-access.ts` tracks that verification separately from Better Auth's cached
-data: HTTP 503 enters a hidden/inert `interrupted` state with a Retry notice, never
-mutation permission. Same-Admin verification restores the original component and
+data: HTTP 503 enters a visible `interrupted` state with an inline Retry notice,
+never mutation permission. Same-Admin verification restores the original component and
 pending save; it does not remount/rehydrate fields or replay writes. Initial errors,
 401/403, malformed data, role/identity loss or expiry discard ownership. Clearing
 an error at the start of a retry is not proof of authorization; after denial,
@@ -176,10 +182,11 @@ cached data cannot revive the prior owner. Confirmed logout invalidates ownershi
 immediately even if the subsequent get-session call fails. Unknown errors also
 discard ownership. Error text/response bodies are never displayed or logged.
 Sessions still revalidate on focus, every minute and at expiration. Visibility
-and pagehide lock access synchronously; visible/pageshow revalidate through the
+and pagehide lock mutations synchronously; visible/pageshow revalidate through the
 same Better Auth client, and only the latest restore can release that lock.
 Document navigation preserves reload/history; a back/forward-cache restore
-rechecks the session before showing retained content. Dirty forms register a
+rechecks the session before allowing new mutations; cached content remains visible
+only while its previously verified owner is unexpired. Dirty forms register a
 beforeunload warning only until save success or unmount; drafts are never stored
 in browser storage. Already dispatched saves are not automatically cancelled or
 repeated; their late results cannot update another identity's form. Frontend
@@ -196,19 +203,24 @@ are visible. Assignment writes are idempotent by pair and require the same mutat
 gate as event forms; confirmation portals disappear during blocked revalidation.
 The client uses the Admin Event APIs with same-origin cookies and
 validates their direct event, `{ events, pagination }` and
-`{ registrations, pagination }` responses. Create always makes a draft; only
+`{ registrations, pagination }` responses. Create defaults to draft; Admin may
+select immediate publication. Shared validation runs before a preview dialog and
+again at confirmation. Preview reuses the public event detail component, including
+the cover derived from the entered start date; its registration action is disabled.
+One POST creates the chosen draft/published state without a follow-up PATCH. Only
 supported, changed fields enter PATCH requests. The UI omits slug; the backend
 generates it on create and keeps it when the title changes. Optional cover URLs
 can be cleared with null. Terminal transitions require the saved event name.
 Forms reuse the shared Zod
-schemas, interpret date inputs as Vietnam time (UTC+7), preserve milliseconds and
-send Unix milliseconds. Terminal statuses cannot reopen; capacity cannot fall
+schemas and use combined native date/time inputs with minute precision (no seconds
+or milliseconds controls). Inputs mean Vietnam time (UTC+7) and send Unix
+milliseconds. Existing sub-minute timestamps remain untouched on unrelated edits. Terminal statuses cannot reopen; capacity cannot fall
 below known active registrations. The server rechecks concurrent changes.
 Client navigation retains the workspace shell and uses a blocker dialog for unsaved
 event forms and private receipts; beforeunload still protects real document exits.
 ScrollRestoration restores per-entry positions without storing private URLs.
 The sidebar footer account menu contains logout. API 401
-redirects to login; 403 shows denial. No token storage, Admin cancellation/export or event deletion is introduced.
+redirects to login; 403 shows denial. No token storage or registration cancellation/export is introduced.
 
 `features/admin/analytics/` owns `/admin/analytics?eventId=...&page=...` under
 the same Admin guard. The selector pages through the real Admin event list (50
@@ -340,3 +352,19 @@ real decisions. Preserve actual PR, CI, test, migration, and measurement evidenc
 as it becomes available; do not infer performance from the platform choice.
 The canonical course concepts, evaluation plan, and trade-offs are in
 [Cloud Computing Alignment](cloud-computing.md).
+
+Event workspaces keep the event heading and tab navigation mounted across
+information, registrations, analytics and staffing routes. Each tab loads only
+its content; analytics uses the current event directly. Creation opens a public
+layout preview and navigates to the event detail after confirmation succeeds.
+Saving edits also returns directly to the detail with the updated event data.
+Returning to Information refreshes the event in the background without replacing
+its heading or navigation. Successful reads and writes update the same snapshot;
+reads started before a write cannot overwrite that result. Failed refreshes retain
+the shell with a retry error; authorization failures remove the private content.
+Search filters debounce typing for 300 ms (including IME composition); selects
+apply immediately. URLs own filter state, including Back/Forward and reset links.
+Soft deletion requires a name confirmation; its displayed title is selectable for
+copying. Deletion preserves history. The UI omits a
+deleted-events filter; the Admin API retains `status=deleted` for direct history
+queries. The [backend contract](backend-design.md) owns access rules.

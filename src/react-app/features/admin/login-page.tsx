@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { RiEyeLine, RiEyeOffLine, RiLoginBoxLine } from "@remixicon/react";
+import {
+  RiEyeLine,
+  RiEyeOffLine,
+  RiLoginBoxLine,
+  RiMailLine,
+  RiLockLine,
+} from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +23,6 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
@@ -102,27 +107,32 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             <FieldGroup>
               <Field data-invalid={!!errors.email} data-disabled={pending}>
                 <FieldLabel htmlFor="admin-email">Email</FieldLabel>
-                <Input
-                  id="admin-email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  value={values.email}
-                  disabled={pending}
-                  aria-invalid={!!errors.email}
-                  aria-describedby={
-                    errors.email ? "admin-email-error" : undefined
-                  }
-                  onChange={(event) =>
-                    setValues((previous) => ({
-                      ...previous,
-                      email: event.target.value,
-                    }))
-                  }
-                />
+                <InputGroup>
+                  <InputGroupAddon>
+                    <RiMailLine aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="admin-email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    value={values.email}
+                    disabled={pending}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={
+                      errors.email ? "admin-email-error" : undefined
+                    }
+                    onChange={(event) =>
+                      setValues((previous) => ({
+                        ...previous,
+                        email: event.target.value,
+                      }))
+                    }
+                  />
+                </InputGroup>
                 {errors.email ? (
                   <FieldError id="admin-email-error">{errors.email}</FieldError>
                 ) : null}
@@ -130,6 +140,9 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
               <Field data-invalid={!!errors.password} data-disabled={pending}>
                 <FieldLabel htmlFor="admin-password">Mật khẩu</FieldLabel>
                 <InputGroup>
+                  <InputGroupAddon>
+                    <RiLockLine aria-hidden="true" />
+                  </InputGroupAddon>
                   <InputGroupInput
                     id="admin-password"
                     name="password"

@@ -28,6 +28,7 @@ export const createEventSchema = z
     startTime: z.number().int().positive("Thời gian bắt đầu không hợp lệ"),
     endTime: z.number().int().positive("Thời gian kết thúc không hợp lệ"),
     maxCapacity: z.number().int().min(1, "Sức chứa tối thiểu là 1"),
+    status: z.enum(["draft", "published"]).optional(),
   })
   .refine((data) => data.endTime > data.startTime, {
     message: "Thời gian kết thúc phải sau thời gian bắt đầu",

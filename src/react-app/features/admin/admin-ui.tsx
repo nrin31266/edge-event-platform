@@ -1,6 +1,10 @@
 import { Link } from "react-router";
 import { useEffect, type ReactNode } from "react";
-import { RiArrowLeftLine, RiArrowRightLine } from "@remixicon/react";
+import {
+  RiArrowLeftLine,
+  RiArrowRightLine,
+  type RemixiconComponentType,
+} from "@remixicon/react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,24 +21,33 @@ import { loginHref } from "./login-navigation";
 
 export function AdminHeading({
   title,
+  icon: Icon,
   description,
   children,
 }: {
   title: string;
+  icon?: RemixiconComponentType;
   description?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-5">
-      <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="break-words text-2xl font-semibold tracking-tight">
-          {title}
-        </h1>
-        {description ? (
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            {description}
-          </p>
+      <div className="flex min-w-0 basis-full items-start gap-3 sm:flex-1 sm:basis-auto">
+        {Icon ? (
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary">
+            <Icon aria-hidden="true" className="size-5" />
+          </span>
         ) : null}
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-balance">
+            {title}
+          </h1>
+          {description ? (
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {description}
+            </p>
+          ) : null}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>

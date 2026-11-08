@@ -148,7 +148,7 @@ it("restores selection from a direct URL, loads and refreshes without overlappin
     "evt_analytics",
   );
   expect(
-    screen.getByRole("link", { name: "Chi tiết sự kiện" }).getAttribute("href"),
+    screen.getByRole("link", { name: event.title }).getAttribute("href"),
   ).toBe("/admin/events/evt_analytics");
   fireEvent.click(screen.getByRole("button", { name: "Làm mới dữ liệu" }));
   expect(screen.queryByText("Đang tải dữ liệu…")).toBeNull();

@@ -676,13 +676,16 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 #### [ADMIN] `GET /api/admin/events`
 
-- **Mô tả:** Xem danh sách tất cả các sự kiện trong hệ thống (bao gồm cả `draft`, `published`, `completed`, `cancelled`).
-- **Query params:** `?status=all|draft|published|completed|cancelled&page=1&limit=10&q=...`. Tìm literal tên/địa điểm; status hoặc q không hợp lệ trả `400`.
+- **Mô tả:** Xem sự kiện chưa xoá ở mọi trạng thái. Dùng `status=deleted` để tra cứu sự kiện đã xoá.
+- **Query params:** `?status=all|draft|published|completed|cancelled|deleted&page=1&limit=10&q=...`. Tìm literal tên/địa điểm; status hoặc q không hợp lệ trả `400`.
 - **Response:** Trả về danh sách sự kiện kèm thông tin phân trang chuẩn `{ events: [...], pagination: { ... } }`.
 
 #### [ADMIN] `POST /api/admin/events`
 
-- **Mô tả:** Tạo sự kiện mới (trạng thái ban đầu là `draft`).
+- **Mô tả:** Tạo sự kiện mới. `status` tùy chọn: `draft` (mặc định) hoặc
+  `published` để công bố và mở đăng ký ngay. Trạng thái được ghi trong cùng một
+  INSERT; không cần PATCH sau khi tạo. `completed`/`cancelled` hoặc giá trị khác
+  trả `400 VALIDATION_ERROR` trước khi ghi dữ liệu.
 - **Request Body:** Khớp với `createEventSchema`. `slug` có thể bỏ qua: backend trim
   tên, bỏ dấu tiếng Việt/đ/Đ, tạo kebab-case (fallback `su-kien`), thêm 12 ký tự
   UUID ngẫu nhiên. UNIQUE là trọng tài; tối đa 3 lượt chỉ retry lỗi trùng slug
@@ -705,6 +708,18 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 - **Cập nhật đồng thời:** UPDATE kiểm tra trạng thái đã đọc trong cùng câu lệnh
   ghi; nếu trạng thái đã đổi thì trả `409` và yêu cầu tải lại. Response lấy từ
   `RETURNING` của chính UPDATE. CHECK thời gian trả `400`, CHECK sức chứa trả `409`.
+
+#### [ADMIN] `DELETE /api/admin/events/:id`
+
+- Soft delete sets `deletedAt` (Unix ms), preserves lifecycle status, registrations,
+  assignments and audit logs. Repeated deletion returns the same event (`200`);
+  an unknown ID returns `404`. No restore endpoint is provided.
+- Public/Staff lists and event access exclude deleted events. Registration and
+  check-in writes atomically require `deleted_at IS NULL`. Editing and changing
+  assignments are blocked. Admin detail, registrations and analytics remain
+  available; claimed tickets show the removed event without an active QR.
+- Dashboard totals exclude deleted events and their registrations. The separate
+  deleted filter is not a replacement for the `cancelled` lifecycle status.
 
 #### [ADMIN] `GET /api/admin/events/:id/registrations`
 
@@ -745,7 +760,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
   assignedBy lấy từ session. 201 nếu mới/200 nếu đã có cặp. Nhiều–nhiều,
   thêm một người không thay roster; UNIQUE pair bảo vệ thao tác đồng thời.
 - **Admin DELETE `/api/admin/events/:id/staff/:staffId`:** 204 idempotent,
-  chỉ gỡ cặp, không xóa tài khoản hoặc lịch sử check-in.
+  chỉ gỡ cặp, không xóa tài khoản hoặc lịch sử check-in. Gỡ và kiểm tra trạng thái
+  sự kiện trong cùng D1 batch: thiếu sự kiện trả 404; đã xoá trả 409, kể cả khi
+  xoá đồng thời. Cặp đã vắng ở sự kiện chưa xoá vẫn trả 204.
 - **Staff/Admin GET `/api/staff/events`:** q/page/limit, Staff chỉ thấy published
   được giao; Admin thấy mọi published. DTO chỉ id/title/slug/location/startTime/
   endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII người dự.

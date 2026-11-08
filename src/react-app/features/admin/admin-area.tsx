@@ -24,15 +24,9 @@ const AnalyticsPage = lazy(() =>
 );
 import { AdminMutationAccess, AdminSessionReset } from "./mutation-access";
 
-function SessionLoading({
-  retained = false,
-  login = false,
-}: {
-  retained?: boolean;
-  login?: boolean;
-}) {
+function SessionLoading({ login = false }: { login?: boolean }) {
   return (
-    <main id={retained ? undefined : "main-content"}>
+    <main id="main-content">
       <WorkspaceLoading login={login} />
     </main>
   );
@@ -131,73 +125,49 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     route !== "login"
   )
     return (
-      <>
-        {access.kind === "interrupted" ? (
-          <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-5 px-5">
-            <Alert variant="destructive">
-              <AlertTitle>Chưa thể xác minh lại phiên</AlertTitle>
-              <AlertDescription>
-                Kết nối tạm thời gián đoạn. Bản nháp và thao tác đang xử lý được
-                giữ nguyên; khu vực quản trị tạm khóa đến khi phiên được xác
-                minh lại.
-              </AlertDescription>
-            </Alert>
-            <Button
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Thử lại
-            </Button>
-          </main>
-        ) : blocked ? (
-          <SessionLoading retained />
-        ) : null}
-        <div
-          hidden={blocked}
-          inert={blocked}
-          aria-hidden={blocked || undefined}
-          onClickCapture={(event) => {
-            if (!canMutate()) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-          onSubmitCapture={(event) => {
-            if (!canMutate()) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-        >
-          {/* Same Admin: preserve the React owner, including pending saves.
+      <div>
+        {/* Same Admin: preserve the React owner, including pending saves.
               Different Admin: discard all private state before showing it. */}
-          <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
-            <AdminSessionReset.Provider value={invalidate}>
-              <DashboardShell
-                user={access.user}
-                blocked={blocked}
-                section={
-                  route === "events" ||
-                  route === "analytics" ||
-                  route === "staff"
-                    ? route
-                    : "dashboard"
-                }
-              >
-                {route === "dashboard" ? <DashboardPage /> : null}
-                {route === "events" ? <EventManagement /> : null}
-                {route === "staff" ? <StaffManagementPage /> : null}
-                {route === "analytics" ? (
-                  <Suspense fallback={<AdminLoading />}>
-                    <AnalyticsPage />
-                  </Suspense>
-                ) : null}
-              </DashboardShell>
-            </AdminSessionReset.Provider>
-          </AdminMutationAccess.Provider>
-        </div>
-      </>
+        <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
+          <AdminSessionReset.Provider value={invalidate}>
+            <DashboardShell
+              user={access.user}
+              section={
+                route === "events" || route === "analytics" || route === "staff"
+                  ? route
+                  : "dashboard"
+              }
+            >
+              {access.kind === "interrupted" ? (
+                <Alert>
+                  <AlertTitle>Chưa thể xác minh lại phiên</AlertTitle>
+                  <AlertDescription>
+                    <p>
+                      Kết nối tạm thời gián đoạn. Nội dung đang nhập vẫn được
+                      giữ; xác minh lại phiên để tiếp tục lưu.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refetch()}
+                    >
+                      Thử lại
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              {route === "dashboard" ? <DashboardPage /> : null}
+              {route === "events" ? <EventManagement /> : null}
+              {route === "staff" ? <StaffManagementPage /> : null}
+              {route === "analytics" ? (
+                <Suspense fallback={<AdminLoading />}>
+                  <AnalyticsPage />
+                </Suspense>
+              ) : null}
+            </DashboardShell>
+          </AdminSessionReset.Provider>
+        </AdminMutationAccess.Provider>
+      </div>
     );
   if (
     restoring ||

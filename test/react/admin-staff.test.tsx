@@ -322,7 +322,7 @@ it("preserves the draft and pending create across same-Admin revalidation withou
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(node.isConnected).toBe(true);
-  expect(node.closest("[hidden][inert]")).toBeTruthy();
+  expect(node.closest("[hidden][inert]")).toBeNull();
   fireEvent.submit(node);
   expect(posts).toHaveLength(1);
   await act(async () => refreshing.resolve(Response.json(session())));
@@ -367,7 +367,7 @@ it("retains unsaved Staff fields but blocks new mutations during session revalid
   });
   fireEvent.submit(original);
   expect(posts).toHaveLength(0);
-  expect(original.closest("[hidden][inert]")).toBeTruthy();
+  expect(original.closest("[hidden][inert]")).toBeNull();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(450);
     pending.resolve(Response.json(session()));

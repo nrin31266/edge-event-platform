@@ -22,6 +22,7 @@ const ticketSchema: z.ZodType<TicketClaimData> = z.object({
     startTime: timestamp,
     endTime: timestamp,
     status: z.enum(["draft", "published", "completed", "cancelled"]),
+    deletedAt: timestamp.nullable().optional(),
   }),
   qrToken: checkinSchema.shape.rawToken,
 });

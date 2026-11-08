@@ -1,14 +1,10 @@
-import { Form, Link } from "react-router";
+import { RiBarChart2Line } from "@remixicon/react";
+import { AutoFilterForm } from "@/components/auto-filter-form";
+import { Link } from "react-router";
 import { useCallback } from "react";
-import { RiRefreshLine, RiArrowRightLine } from "@remixicon/react";
+import { RiRefreshLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
@@ -24,7 +20,6 @@ import {
 } from "../admin-ui";
 import { EventBadge } from "../events/event-ui";
 import { useAdminRequest } from "../use-admin-request";
-import { EventNav } from "../events/event-nav";
 import { adminEventHref } from "../events/navigation";
 import { analyticsHref, parseAnalyticsQuery } from "./navigation";
 import { formatAnalyticsSlot } from "./format";
@@ -39,14 +34,8 @@ export function AnalyticsPage() {
   const { state, retry } = useAdminRequest(load);
   return (
     <>
-      <AdminHeading title="Thống kê tham dự" />
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle>Chọn sự kiện</CardTitle>
-          <CardDescription>
-            Thống kê theo toàn bộ dữ liệu hiện có của một sự kiện.
-          </CardDescription>
-        </CardHeader>
+      <AdminHeading title="Thống kê tham dự" icon={RiBarChart2Line} />
+      <Card className="min-w-0 gap-3 py-4">
         <CardContent className="flex min-w-0 flex-col gap-5">
           {state.status === "loading" ? (
             <AdminLoading />
@@ -59,9 +48,8 @@ export function AnalyticsPage() {
             />
           ) : (
             <>
-              <Form
+              <AutoFilterForm
                 action="/admin/analytics"
-                method="get"
                 className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -91,11 +79,7 @@ export function AnalyticsPage() {
                   </NativeSelect>
                 </div>
                 <input type="hidden" name="page" value={page} />
-                <Button type="submit">
-                  Xem thống kê
-                  <RiArrowRightLine aria-hidden="true" data-icon="inline-end" />
-                </Button>
-              </Form>
+              </AutoFilterForm>
               <p className="text-xs text-muted-foreground">
                 Danh sách chọn: trang {state.data.pagination.page} /{" "}
                 {state.data.pagination.totalPages}, tổng{" "}
@@ -111,11 +95,11 @@ export function AnalyticsPage() {
       </Card>
       {state.status === "success" ? (
         eventId ? (
-          <SelectedAnalytics key={eventId} id={eventId} />
+          <EventAnalytics key={eventId} id={eventId} showTitle />
         ) : state.data.pagination.total > 0 ? (
           <AdminEmpty
             title="Chọn sự kiện để bắt đầu"
-            description="Các chỉ số và biểu đồ tham dự sẽ xuất hiện sau khi bạn chọn một sự kiện và nhấn Xem thống kê."
+            description="Các chỉ số và biểu đồ tham dự sẽ xuất hiện sau khi bạn chọn một sự kiện."
           />
         ) : null
       ) : null}
@@ -123,52 +107,44 @@ export function AnalyticsPage() {
   );
 }
 
-function SelectedAnalytics({ id }: { id: string }) {
+export function EventAnalytics({
+  id,
+  showTitle = false,
+}: {
+  id: string;
+  showTitle?: boolean;
+}) {
   const load = useCallback(
-    async (signal: AbortSignal) => {
-      const [analytics, event] = await Promise.all([
-        adminEventsApi.analytics(id, signal),
-        adminEventsApi.get(id, signal),
-      ]);
-      return { analytics, event };
-    },
+    (signal: AbortSignal) => adminEventsApi.analytics(id, signal),
     [id],
   );
   const { state, retry, loadedAt, isRefreshing } = useAdminRequest(load);
   if (state.status === "loading") return <AdminLoading />;
   if (state.status === "error")
     return <AdminRequestError error={state.error} retry={retry} />;
-  const { analytics, event } = state.data;
   return (
     <>
-      <EventNav id={id} active="analytics" />
-      {loadedAt ? (
-        <p className="text-xs text-muted-foreground">
-          Đã tải thành công lúc {formatAnalyticsSlot(loadedAt)} (UTC+7)
-        </p>
-      ) : null}
       <section
         aria-label="Sự kiện đang thống kê"
-        className="flex min-w-0 flex-wrap items-start justify-between gap-5 rounded-xl border bg-muted/20 p-5 sm:p-6"
+        className="flex min-w-0 flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <EventBadge status={analytics.event.status} />
-          <h2 className="break-words text-2xl font-semibold tracking-tight">
-            {analytics.event.title}
-          </h2>
-          <p className="break-words text-sm text-muted-foreground">
-            {event.location}
+        <div className="grid min-w-0 gap-2">
+          {showTitle ? (
+            <>
+              <EventBadge status={state.data.event.status} />
+              <Link
+                to={adminEventHref(id)}
+                className="break-words text-xl font-semibold hover:underline"
+              >
+                {state.data.event.title}
+              </Link>
+            </>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {loadedAt
+              ? `Cập nhật ${formatAnalyticsSlot(loadedAt)} (UTC+7)`
+              : "Dữ liệu tham dự"}
           </p>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {formatAnalyticsSlot(event.startTime)} —{" "}
-            {formatAnalyticsSlot(event.endTime)} (UTC+7)
-          </p>
-          <Link
-            to={adminEventHref(id)}
-            className="self-start rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-          >
-            Chi tiết sự kiện
-          </Link>
         </div>
         <Button
           variant="outline"
@@ -186,7 +162,7 @@ function SelectedAnalytics({ id }: { id: string }) {
           Làm mới dữ liệu
         </Button>
       </section>
-      <AnalyticsReport data={analytics} />
+      <AnalyticsReport data={state.data} />
     </>
   );
 }

@@ -1,11 +1,3 @@
-import {
-  RiGroupLine,
-  RiCheckboxCircleLine,
-  RiPieChartLine,
-  RiBuildingLine,
-  RiBarChart2Line,
-  RiErrorWarningLine,
-} from "@remixicon/react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   Card,
@@ -46,37 +38,31 @@ export function AnalyticsReport({ data }: { data: Analytics }) {
       label: "Tổng đăng ký",
       value: formatCount(summary.totalRegistrations),
       note: "Số đăng ký đang hiệu lực",
-      icon: RiGroupLine,
     },
     {
       label: "Tổng check-in",
       value: formatCount(summary.totalCheckedIn),
       note: "Người đã check-in",
-      icon: RiCheckboxCircleLine,
     },
     {
       label: "Tỷ lệ tham dự",
       value: formatPercent(summary.attendanceRate),
       note: "Check-in / đăng ký đang hiệu lực",
-      icon: RiPieChartLine,
     },
     {
       label: "Sức chứa",
       value: formatCount(summary.totalCapacity),
       note: "Số chỗ của sự kiện",
-      icon: RiBuildingLine,
     },
     {
       label: "Tỷ lệ lấp đầy",
       value: formatPercent(summary.occupancyRate),
       note: "Đăng ký đang hiệu lực / sức chứa",
-      icon: RiBarChart2Line,
     },
     {
       label: "Quét không thành công",
       value: formatCount(summary.totalFailedScans),
       note: "Số lượt quét, không phải số người",
-      icon: RiErrorWarningLine,
     },
   ];
   const velocity = timeSeries.map((slot) => ({
@@ -88,31 +74,21 @@ export function AnalyticsReport({ data }: { data: Analytics }) {
     label: scanResultLabel(scan.result),
   }));
   return (
-    <div className="flex min-w-0 flex-col gap-7">
+    <div className="flex min-w-0 flex-col gap-5">
       <section
         aria-label="Chỉ số tham dự"
-        className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-3 xl:gap-4"
+        className="grid min-w-0 grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border bg-card lg:grid-cols-3 xl:grid-cols-6"
       >
-        {metrics.map(({ label, value, note, icon: Icon }) => (
-          <Card key={label} className="min-w-0 gap-4">
-            <CardHeader className="flex min-h-10 flex-row items-start justify-between gap-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {label}
-              </CardTitle>
-              <Icon
-                aria-hidden="true"
-                className="size-5 shrink-0 text-primary"
-              />
-            </CardHeader>
-            <CardContent>
-              <p className="break-words text-3xl font-semibold tracking-tight tabular-nums">
-                {value}
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                {note}
-              </p>
-            </CardContent>
-          </Card>
+        {metrics.map(({ label, value, note }) => (
+          <div key={label} className="min-w-0 p-4 sm:p-5">
+            <p className="min-h-10 text-sm text-muted-foreground">{label}</p>
+            <p className="mt-2 break-words text-3xl font-semibold tracking-tight">
+              {value}
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+              {note}
+            </p>
+          </div>
         ))}
       </section>
       {summary.totalRegistrations === 0 && summary.totalCheckedIn === 0 ? (

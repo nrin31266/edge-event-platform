@@ -100,6 +100,7 @@ export const events = sqliteTable(
     slug: text("slug").notNull().unique(),
     description: text("description"),
     imageUrl: text("image_url"),
+    deletedAt: integer("deleted_at"),
     location: text("location").notNull(),
     startTime: integer("start_time").notNull(),
     endTime: integer("end_time").notNull(),
@@ -118,6 +119,11 @@ export const events = sqliteTable(
   },
   (table) => [
     index("idx_events_status_start_time").on(table.status, table.startTime),
+    index("idx_events_deleted_status_start").on(
+      table.deletedAt,
+      table.status,
+      table.startTime,
+    ),
     check(
       "check_capacity_limit",
       sql`${table.currentRegistrations} <= ${table.maxCapacity}`,

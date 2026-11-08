@@ -1,5 +1,4 @@
 import { WorkspaceLoading } from "@/components/workspace-loading";
-import { AdminLoading } from "../admin/admin-ui";
 import { Link } from "react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -8,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { loginHref } from "../admin/login-navigation";
 import { DashboardShell } from "../admin/dashboard-shell";
 import { StaffWorkspace } from "./staff-workspace";
-import { postJson, request } from "./api";
+import { postJson, request, RequestError } from "./api";
 
 const userSchema = z.object({
   id: z.string().min(1),
@@ -31,7 +30,18 @@ export default function StaffPage() {
   const [blocked, setBlocked] = useState(true);
   const [error, setError] = useState("");
   const revision = useRef(0);
+  const verified = useRef(false);
+  const signingOut = useRef(false);
+  const canScan = useCallback(
+    () =>
+      verified.current &&
+      !blocked &&
+      expiresAt > Date.now() &&
+      document.visibilityState !== "hidden",
+    [blocked, expiresAt],
+  );
   const onExpired = useCallback(() => {
+    verified.current = false;
     revision.current++;
     setBusy(false);
     setUser(undefined);
@@ -43,7 +53,9 @@ export default function StaffPage() {
     );
   }, []);
   const verify = useCallback(async () => {
+    if (signingOut.current) return;
     const current = ++revision.current;
+    verified.current = false;
     setBlocked(true);
     setBusy(true);
     try {
@@ -54,6 +66,7 @@ export default function StaffPage() {
       if (session && Date.parse(session.session.expiresAt) > Date.now()) {
         setUser(session.user);
         setExpiresAt(Date.parse(session.session.expiresAt));
+        verified.current = true;
         setBlocked(false);
         setError("");
       } else {
@@ -63,20 +76,33 @@ export default function StaffPage() {
           loginHref(window.location.pathname + window.location.search),
         );
       }
-    } catch {
-      if (current === revision.current)
+    } catch (cause) {
+      if (current === revision.current) {
+        if (cause instanceof RequestError && cause.status === 401) {
+          onExpired();
+          return;
+        }
+        if (
+          cause instanceof z.ZodError ||
+          (cause instanceof RequestError && cause.status === 403)
+        ) {
+          setUser(undefined);
+          setExpiresAt(0);
+        }
         setError(
           "Không thể kiểm tra phiên đăng nhập. Tải lại để xác minh trước khi tiếp tục.",
         );
+      }
     } finally {
       if (current === revision.current) setBusy(false);
     }
-  }, []);
+  }, [onExpired]);
   useEffect(() => {
     document.title = "Không gian Staff | Edge Event";
     void verify();
     const hide = () => {
       revision.current++;
+      verified.current = false;
       setBlocked(true);
     };
     const show = (event: PageTransitionEvent) => {
@@ -105,7 +131,12 @@ export default function StaffPage() {
     return () => window.clearTimeout(timer);
   }, [expiresAt, onExpired]);
   async function signOut() {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    verified.current = false;
     revision.current++;
+    setUser(undefined);
+    setExpiresAt(0);
     setBlocked(true);
     setBusy(true);
     setError("");
@@ -119,6 +150,7 @@ export default function StaffPage() {
         "Không thể xác nhận đăng xuất. Kiểm tra lại phiên trước khi tiếp tục.",
       );
     } finally {
+      signingOut.current = false;
       setBusy(false);
     }
   }
@@ -146,23 +178,19 @@ export default function StaffPage() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {blocked ? (
+        {blocked && !busy ? (
           <div className="flex flex-col items-start gap-4">
-            {busy ? (
-              <AdminLoading layout="cards" />
-            ) : (
-              <p role="status">Bàn soát vé đang khóa.</p>
-            )}
+            <p role="status">Bàn soát vé đang khóa.</p>
             <Button onClick={() => void verify()} disabled={busy}>
               Kiểm tra lại phiên
             </Button>
           </div>
-        ) : (
-          <StaffWorkspace
-            key={`${user.id}:${window.location.pathname}`}
-            onExpired={onExpired}
-          />
-        )}
+        ) : null}
+        <StaffWorkspace
+          key={`${user.id}:${user.role}:${window.location.pathname}`}
+          onExpired={onExpired}
+          canScan={canScan}
+        />
       </DashboardShell>
     );
   if (busy) return <WorkspaceLoading />;

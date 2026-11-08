@@ -1,6 +1,6 @@
 import { apiError } from "../utils/http";
 import { Hono } from "hono";
-import { and, count, desc, eq, asc, gt, lte } from "drizzle-orm";
+import { and, count, desc, eq, asc, gt, lte, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { literalSearch, searchQuerySchema } from "../utils/event-query";
 import { getDb, events } from "../db";
@@ -57,6 +57,7 @@ eventRoutes.get("/", async (c) => {
     return apiError(c, 400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
   const now = Date.now();
   const filter = and(
+    isNull(events.deletedAt),
     eq(events.status, "published"),
     literalSearch(query.data, [events.title, events.location]),
     time.data === "upcoming"
@@ -111,7 +112,13 @@ eventRoutes.get("/:slug", async (c) => {
   const result = await db
     .select()
     .from(events)
-    .where(and(eq(events.slug, slug), eq(events.status, "published")))
+    .where(
+      and(
+        eq(events.slug, slug),
+        eq(events.status, "published"),
+        isNull(events.deletedAt),
+      ),
+    )
     .limit(1);
 
   if (result.length === 0) {

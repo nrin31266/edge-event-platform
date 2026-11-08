@@ -1,9 +1,15 @@
+import { AutoFilterForm } from "@/components/auto-filter-form";
 import { RefreshButton } from "@/components/refresh-button";
-import { Link, Form } from "react-router";
+import { Link } from "react-router";
 import { useCallback } from "react";
-import { RiAddLine, RiEditLine } from "@remixicon/react";
+import { RiAddLine, RiEditLine, RiCalendarEventLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
+import { RiSearchLine, RiCloseLine } from "@remixicon/react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   NativeSelect,
@@ -23,7 +29,7 @@ import {
   formatEventTime,
   formatEventSchedule,
 } from "../../events/format";
-import { adminEventsApi, statusLabels, type EventStatus } from "./api";
+import { adminEventsApi, statusLabels, type EventFilter } from "./api";
 import { adminEventHref } from "./navigation";
 import { useAdminRequest } from "../use-admin-request";
 import {
@@ -40,7 +46,7 @@ export function AdminEventList({
   status,
 }: {
   page: number;
-  status: EventStatus | "all";
+  status: EventFilter;
 }) {
   const query = new URLSearchParams(window.location.search).get("q") ?? "";
   const load = useCallback(
@@ -57,22 +63,29 @@ export function AdminEventList({
   );
   return (
     <>
-      <AdminHeading title="Quản lý sự kiện">{create}</AdminHeading>
-      <Form
-        key={`${query}:${status}`}
+      <AdminHeading title="Quản lý sự kiện" icon={RiCalendarEventLine}>
+        {create}
+      </AdminHeading>
+      <AutoFilterForm
         action="/admin/events"
-        method="get"
         className="flex flex-wrap items-end gap-3"
       >
-        <Field className="max-w-md">
+        <Field className="min-w-0 basis-full sm:max-w-md sm:flex-1 sm:basis-auto">
           <FieldLabel htmlFor="admin-event-search">Tìm sự kiện</FieldLabel>
-          <Input
-            id="admin-event-search"
-            name="q"
-            defaultValue={query}
-            maxLength={100}
-            placeholder="Tên sự kiện hoặc địa điểm"
-          />
+          <InputGroup>
+            <InputGroupAddon>
+              <RiSearchLine aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              id="admin-event-search"
+              type="search"
+              autoComplete="off"
+              name="q"
+              defaultValue={query}
+              maxLength={100}
+              placeholder="Tên sự kiện hoặc địa điểm"
+            />
+          </InputGroup>
         </Field>
         <Field className="w-auto">
           <FieldLabel htmlFor="event-status-filter">Trạng thái</FieldLabel>
@@ -91,9 +104,6 @@ export function AdminEventList({
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" variant="outline">
-          Áp dụng
-        </Button>
         <RefreshButton onClick={retry} busy={isRefreshing} />
         {status !== "all" || query ? (
           <Button
@@ -101,6 +111,7 @@ export function AdminEventList({
             nativeButton={false}
             render={<Link to="/admin/events" />}
           >
+            <RiCloseLine aria-hidden="true" data-icon="inline-start" />
             Xóa bộ lọc
           </Button>
         ) : null}
@@ -109,7 +120,7 @@ export function AdminEventList({
             {state.data.pagination.total.toLocaleString("vi-VN")} sự kiện
           </p>
         ) : null}
-      </Form>
+      </AutoFilterForm>
       {state.status === "loading" ? (
         <AdminLoading />
       ) : state.status === "error" ? (
@@ -145,7 +156,10 @@ export function AdminEventList({
                       >
                         {event.title}
                       </Link>
-                      <EventBadge status={event.status} />
+                      <EventBadge
+                        status={event.status}
+                        deleted={event.deletedAt != null}
+                      />
                     </div>
                     <div className="grid gap-1 text-sm text-muted-foreground">
                       <p>
@@ -199,7 +213,10 @@ export function AdminEventList({
                           </p>
                         </TableCell>
                         <TableCell>
-                          <EventBadge status={event.status} />
+                          <EventBadge
+                            status={event.status}
+                            deleted={event.deletedAt != null}
+                          />
                         </TableCell>
                         <TableCell>
                           <p>{formatEventDate(event.startTime)}</p>
@@ -232,17 +249,19 @@ export function AdminEventList({
                             >
                               Chi tiết
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`Chỉnh sửa ${event.title}`}
-                              nativeButton={false}
-                              render={
-                                <Link to={adminEventHref(event.id, "edit")} />
-                              }
-                            >
-                              <RiEditLine aria-hidden="true" />
-                            </Button>
+                            {event.deletedAt == null ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Chỉnh sửa ${event.title}`}
+                                nativeButton={false}
+                                render={
+                                  <Link to={adminEventHref(event.id, "edit")} />
+                                }
+                              >
+                                <RiEditLine aria-hidden="true" />
+                              </Button>
+                            ) : null}
                           </div>
                         </TableCell>
                       </TableRow>

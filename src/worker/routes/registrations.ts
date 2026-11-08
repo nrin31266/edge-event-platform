@@ -32,7 +32,7 @@ async function registrationUnavailableResponse(
     .where(eq(events.id, eventId))
     .limit(1);
 
-  if (eventRow.length === 0) {
+  if (eventRow.length === 0 || eventRow[0].deletedAt !== null) {
     return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
   }
 
@@ -72,6 +72,7 @@ registrationRoutes.post("/:id/register", async (c) => {
             SELECT 1 FROM events
             WHERE id = ?
               AND status = 'published'
+              AND deleted_at IS NULL
               AND end_time > ?
               AND current_registrations < max_capacity
           )`,
@@ -93,6 +94,7 @@ registrationRoutes.post("/:id/register", async (c) => {
           SET current_registrations = current_registrations + 1, updated_at = ?
           WHERE id = ?
             AND status = 'published'
+            AND deleted_at IS NULL
             AND current_registrations < max_capacity
             AND EXISTS (
               SELECT 1 FROM registrations WHERE id = ?

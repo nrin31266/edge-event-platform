@@ -1,12 +1,13 @@
-import { Form, Link } from "react-router";
+import { AutoFilterForm } from "@/components/auto-filter-form";
+import { Link } from "react-router";
 import { useCallback } from "react";
+import { RiGridLine, RiListCheck, RiArrowDownLine } from "@remixicon/react";
 import {
-  RiSearchLine,
-  RiGridLine,
-  RiListCheck,
-  RiArrowDownLine,
-} from "@remixicon/react";
-import { Input } from "@/components/ui/input";
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
+import { RiSearchLine, RiCloseLine } from "@remixicon/react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   NativeSelect,
@@ -111,22 +112,27 @@ export function EventListPage({ page }: { page: number }) {
             </Button>
           </fieldset>
         </div>
-        <Form
-          key={`${query}:${time}`}
+        <AutoFilterForm
           action="/events"
-          method="get"
           className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-xl border bg-card p-4 md:flex md:flex-nowrap"
         >
           <input type="hidden" name="view" value={view} />
           <Field className="col-span-2 min-w-0 md:w-auto md:flex-1">
             <FieldLabel htmlFor="public-search">Tìm sự kiện</FieldLabel>
-            <Input
-              id="public-search"
-              name="q"
-              defaultValue={query}
-              maxLength={100}
-              placeholder="Tên sự kiện hoặc địa điểm"
-            />
+            <InputGroup>
+              <InputGroupAddon>
+                <RiSearchLine aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                id="public-search"
+                type="search"
+                autoComplete="off"
+                name="q"
+                defaultValue={query}
+                maxLength={100}
+                placeholder="Tên sự kiện hoặc địa điểm"
+              />
+            </InputGroup>
           </Field>
           <Field className="w-auto">
             <FieldLabel htmlFor="public-time">Thời gian</FieldLabel>
@@ -146,20 +152,17 @@ export function EventListPage({ page }: { page: number }) {
               <NativeSelectOption value="past">Đã qua</NativeSelectOption>
             </NativeSelect>
           </Field>
-          <Button type="submit">
-            <RiSearchLine aria-hidden="true" data-icon="inline-start" />
-            Tìm kiếm
-          </Button>
           {query || time !== "all" ? (
             <Button
               variant="ghost"
               nativeButton={false}
               render={<Link to="/events" />}
             >
+              <RiCloseLine aria-hidden="true" data-icon="inline-start" />
               Xóa bộ lọc
             </Button>
           ) : null}
-        </Form>
+        </AutoFilterForm>
         {state.status === "loading" ? (
           <EventLoading list={view === "list"} />
         ) : state.status === "error" ? (

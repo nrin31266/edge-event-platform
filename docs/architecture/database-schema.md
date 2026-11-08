@@ -71,6 +71,7 @@ erDiagram
         integer max_capacity "CHECK >= 1"
         integer current_registrations "CHECK <= max_capacity"
         text status "'draft' | 'published' | 'cancelled' | 'completed'"
+        integer deleted_at "Nullable Unix ms; soft delete"
         text created_by FK
         integer created_at
         integer updated_at
@@ -425,3 +426,12 @@ sequenceDiagram
 sở hữu DDL đầy đủ. Dùng migration additive, không chép lại DDL giản lược từ tài
 liệu để tạo DB; cách đó bỏ sót auth columns/indexes và các migration tiếp theo.
 Xem [setup](../development/setup.md) để áp migration local; không reset DB có dữ liệu.
+
+## Event soft deletion
+
+Migration `0004_event_soft_delete.sql` adds nullable `events.deleted_at` and the
+`(deleted_at, status, start_time)` index. Existing events remain active (`NULL`).
+Deletion retains related rows and the original status; it never frees or rewrites
+registration counters. Apply this migration before deploying code that queries
+`deleted_at`. See [backend contracts](backend-design.md#45-nhóm-api-quản-trị-viên-admin-endpoints)
+for access and write rules.

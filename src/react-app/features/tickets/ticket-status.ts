@@ -13,6 +13,13 @@ export function getTicketStatus(ticket: TicketClaimData) {
         "Vé đã được sử dụng. Bạn không thể dùng lại mã QR để check-in lần nữa.",
       canUseQr: false,
     };
+  if (ticket.event.deletedAt != null)
+    return {
+      label: "Sự kiện đã được gỡ",
+      description:
+        "Thông tin vé được giữ lại để tra cứu. Sự kiện này không còn nhận đăng ký hoặc check-in.",
+      canUseQr: false,
+    };
   if (ticket.event.status !== "published")
     return {
       label: "Check-in không khả dụng",

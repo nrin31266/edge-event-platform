@@ -249,7 +249,9 @@ it("removes one assigned Staff while retaining another and permits adding back",
 
 it("uses the selected event without an ID field and reports a lost response as unknown", async () => {
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
-  render(<StaffScanner eventId="evt_a" onExpired={() => {}} />);
+  render(
+    <StaffScanner eventId="evt_a" onExpired={() => {}} canScan={() => true} />,
+  );
   expect(screen.queryByLabelText("Mã sự kiện")).toBeNull();
   fireEvent.change(screen.getByLabelText("Nhập mã QR thủ công"), {
     target: { value: "tkn_0cf811e1-e435-4c92-8d00-57a936509af2" },

@@ -55,6 +55,238 @@ async function create(overrides: object = {}) {
     imageUrl: string | null;
   }>;
 }
+
+it("creates a published event atomically and makes it immediately available to the public", async () => {
+  const event = await create({ status: "published" });
+  const saved = await env.DB.prepare(
+    "SELECT status, current_registrations FROM events WHERE id = ?",
+  )
+    .bind(event.id)
+    .first();
+  expect(saved).toMatchObject({
+    status: "published",
+    current_registrations: 0,
+  });
+  const response = await call(`/events/${event.slug}`, "");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    id: event.id,
+    remainingSpots: 20,
+  });
+});
+
+it("soft deletes an event, preserves its history, filters it separately and blocks new activity", async () => {
+  const event = await create({ status: "published" });
+  await call(`/admin/events/${event.id}/staff`, adminToken, "POST", {
+    staffId,
+  });
+  const rawToken = `tkn_${crypto.randomUUID()}`;
+  const hash = await sha256Hex(rawToken);
+  const registrationId = `${prefix}_deleted_registration`;
+  await env.DB.prepare(
+    "INSERT INTO registrations (id,event_id,attendee_name,attendee_email,ticket_code,qr_token_hash,status,created_at,updated_at) VALUES (?,?,?,?,?,?,'confirmed',1,1)",
+  )
+    .bind(
+      registrationId,
+      event.id,
+      "Test attendee",
+      `${prefix}@example.test`,
+      `${prefix}_ticket`,
+      hash,
+    )
+    .run();
+  await env.DB.prepare("UPDATE events SET current_registrations=1 WHERE id=?")
+    .bind(event.id)
+    .run();
+  expect((await call(`/admin/events/${event.id}`, "", "DELETE")).status).toBe(
+    401,
+  );
+  expect(
+    (await call(`/admin/events/${event.id}`, staffToken, "DELETE")).status,
+  ).toBe(403);
+  const response = await call(
+    `/admin/events/${event.id}`,
+    adminToken,
+    "DELETE",
+  );
+  expect(response.status).toBe(200);
+  const deleted = (await response.json()) as {
+    deletedAt: number;
+    status: string;
+  };
+  expect(deleted.deletedAt).toBeGreaterThan(0);
+  expect(deleted.status).toBe("published");
+  expect((await call(`/events/${event.slug}`, "")).status).toBe(404);
+  for (const path of [
+    "/admin/events",
+    "/admin/events?status=published",
+    "/events",
+    "/staff/events",
+  ]) {
+    const list = (await (await call(path)).json()) as {
+      events: { id: string }[];
+    };
+    expect(
+      list.events.some((row) => row.id === event.id),
+      path,
+    ).toBe(false);
+  }
+  const removed = (await (
+    await call("/admin/events?status=deleted")
+  ).json()) as { events: { id: string }[] };
+  expect(removed.events.map((row) => row.id)).toContain(event.id);
+  expect(
+    (
+      await call(`/admin/events/${event.id}`, adminToken, "PATCH", {
+        title: "Cannot edit",
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await call(`/admin/events/${event.id}/staff`, adminToken, "POST", {
+        staffId: otherStaff,
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await call(
+        `/admin/events/${event.id}/staff/${staffId}`,
+        adminToken,
+        "DELETE",
+      )
+    ).status,
+  ).toBe(409);
+  const roster = await (await call(`/admin/events/${event.id}/staff`)).json();
+  expect(roster).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: staffId })]),
+  );
+  expect((await call(`/admin/events/${event.id}/analytics`)).status).toBe(200);
+  expect(
+    (await call(`/admin/events/missing_${prefix}`, adminToken, "DELETE"))
+      .status,
+  ).toBe(404);
+  expect((await call(`/staff/events/${event.id}`, staffToken)).status).toBe(
+    404,
+  );
+  expect(
+    (
+      await call(`/events/${event.id}/register`, "", "POST", {
+        attendeeName: "New visitor",
+        attendeeEmail: "new@example.test",
+      })
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await call("/check-in", staffToken, "POST", {
+        eventId: event.id,
+        rawToken,
+      })
+    ).status,
+  ).toBe(404);
+  const registrations = (await (
+    await call(`/admin/events/${event.id}/registrations`)
+  ).json()) as { registrations: { id: string }[] };
+  expect(registrations.registrations.map((row) => row.id)).toContain(
+    registrationId,
+  );
+  const ticket = await (
+    await call(`/tickets/${prefix}_ticket?token=${rawToken}`, "")
+  ).json();
+  expect(ticket).toMatchObject({
+    status: "confirmed",
+    event: { deletedAt: deleted.deletedAt },
+  });
+  const repeat = await (
+    await call(`/admin/events/${event.id}`, adminToken, "DELETE")
+  ).json();
+  expect(repeat).toMatchObject({ deletedAt: deleted.deletedAt });
+});
+it("does not report a removed assignment if deletion wins the concurrent write", async () => {
+  const event = await create();
+  await call(`/admin/events/${event.id}/staff`, adminToken, "POST", {
+    staffId,
+  });
+  const prepare = env.DB.prepare.bind(env.DB);
+  vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+    if (query.includes("DELETE FROM event_staff")) {
+      const statement = prepare(query);
+      const bind = statement.bind.bind(statement);
+      vi.spyOn(statement, "bind").mockImplementation((...values) => {
+        const bound = bind(...values);
+        const run = bound.run.bind(bound);
+        vi.spyOn(bound, "run").mockImplementation(async () => {
+          await prepare("UPDATE events SET deleted_at=1 WHERE id=?")
+            .bind(event.id)
+            .run();
+          return run();
+        });
+        return bound;
+      });
+      return statement;
+    }
+    return prepare(query);
+  });
+  const batch = env.DB.batch.bind(env.DB);
+  vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    await prepare("UPDATE events SET deleted_at=1 WHERE id=?")
+      .bind(event.id)
+      .run();
+    return batch(statements);
+  });
+  const response = await call(
+    `/admin/events/${event.id}/staff/${staffId}`,
+    adminToken,
+    "DELETE",
+  );
+  expect(response.status).toBe(409);
+  expect(
+    await prepare(
+      "SELECT COUNT(*) AS total FROM event_staff WHERE event_id=? AND staff_id=?",
+    )
+      .bind(event.id, staffId)
+      .first(),
+  ).toEqual({ total: 1 });
+});
+
+it("keeps assignment removal idempotent on active events and rejects missing events", async () => {
+  const event = await create();
+  const path = `/admin/events/${event.id}/staff/${staffId}`;
+  expect((await call(path, adminToken, "DELETE")).status).toBe(204);
+  expect((await call(path, adminToken, "DELETE")).status).toBe(204);
+  expect(
+    (
+      await call(
+        `/admin/events/missing_${prefix}/staff/${staffId}`,
+        adminToken,
+        "DELETE",
+      )
+    ).status,
+  ).toBe(404);
+});
+
+it.each(["completed", "cancelled", "invalid"])(
+  "rejects initial status %s without inserting an event",
+  async (status) => {
+    const response = await call("/admin/events", adminToken, "POST", {
+      title: "Invalid initial status",
+      location: "Hall A",
+      startTime: Date.now() + 60000,
+      endTime: Date.now() + 3600000,
+      maxCapacity: 20,
+      status,
+    });
+    expect(response.status).toBe(400);
+    const saved = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM events WHERE created_by = (SELECT user_id FROM sessions WHERE token = ?)",
+    )
+      .bind(adminToken)
+      .first();
+    expect(saved?.total).toBe(0);
+  },
+);
 beforeEach(async () => {
   adminToken = (await user("admin")).token;
   const staff = await user("staff");

@@ -44,7 +44,13 @@ const rosterSchema = z.array(
 );
 type Assigned = z.infer<typeof rosterSchema>[number];
 const request = createAdminRequest((...args) => globalThis.fetch(...args));
-export function EventAssignments({ id }: { id: string }) {
+export function EventAssignments({
+  id,
+  readOnly = false,
+}: {
+  id: string;
+  readOnly?: boolean;
+}) {
   const canMutate = useContext(AdminMutationAccess);
   const path = `/api/admin/events/${encodeURIComponent(id)}/staff`;
   const load = useCallback(
@@ -73,6 +79,7 @@ export function EventAssignments({ id }: { id: string }) {
   }, []);
   async function mutate(remove?: Assigned) {
     if (
+      readOnly ||
       !canMutate() ||
       isRefreshing ||
       locked.current ||
@@ -159,7 +166,7 @@ export function EventAssignments({ id }: { id: string }) {
               className="w-full"
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
-              disabled={busy || isRefreshing || !canMutate()}
+              disabled={readOnly || busy || isRefreshing || !canMutate()}
             >
               <NativeSelectOption value="">
                 Chọn nhân viên để phân công
@@ -173,7 +180,9 @@ export function EventAssignments({ id }: { id: string }) {
           </Field>
           <Button
             type="submit"
-            disabled={busy || isRefreshing || !selected || !canMutate()}
+            disabled={
+              readOnly || busy || isRefreshing || !selected || !canMutate()
+            }
           >
             <RiUserAddLine aria-hidden="true" data-icon="inline-start" />
             Thêm phân công
@@ -213,7 +222,7 @@ export function EventAssignments({ id }: { id: string }) {
                 </div>
                 <Button
                   variant="ghost"
-                  disabled={busy || isRefreshing || !canMutate()}
+                  disabled={readOnly || busy || isRefreshing || !canMutate()}
                   aria-label={`Gỡ phân công ${staff.name}`}
                   onClick={() => setRemoving(staff)}
                 >
@@ -248,7 +257,7 @@ export function EventAssignments({ id }: { id: string }) {
                 Giữ phân công
               </AlertDialogCancel>
               <AlertDialogAction
-                disabled={busy || isRefreshing || !canMutate()}
+                disabled={readOnly || busy || isRefreshing || !canMutate()}
                 onClick={() => {
                   if (removing) void mutate(removing);
                 }}

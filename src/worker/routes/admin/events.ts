@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNull, isNotNull } from "drizzle-orm";
 import { getDb, events } from "../../db";
 import {
   createEventSchema,
@@ -55,12 +55,17 @@ adminEventsRoutes.get("/events", async (c) => {
     : undefined;
   const query = searchQuerySchema.safeParse(c.req.query("q"));
   if (
-    (!isSpecificStatus(statusParam) && statusParam !== "all") ||
+    (!isSpecificStatus(statusParam) &&
+      statusParam !== "all" &&
+      statusParam !== "deleted") ||
     !query.success
   ) {
     return apiError(c, 400, "VALIDATION_ERROR", "Bộ lọc không hợp lệ");
   }
   const filter = and(
+    statusParam === "deleted"
+      ? isNotNull(events.deletedAt)
+      : isNull(events.deletedAt),
     statusFilter,
     literalSearch(query.data, [events.title, events.location]),
   );
@@ -84,6 +89,7 @@ adminEventsRoutes.get("/events", async (c) => {
     slug: e.slug,
     description: e.description,
     imageUrl: e.imageUrl,
+    deletedAt: e.deletedAt,
     location: e.location,
     startTime: e.startTime,
     endTime: e.endTime,
@@ -130,7 +136,7 @@ adminEventsRoutes.post("/events", async (c) => {
         endTime: data.endTime,
         maxCapacity: data.maxCapacity,
         currentRegistrations: 0,
-        status: "draft",
+        status: data.status ?? "draft",
         createdBy: adminUser.id,
         createdAt: now,
         updatedAt: now,
@@ -203,6 +209,13 @@ adminEventsRoutes.patch("/events/:id", async (c) => {
     }
 
     const currentEvent = existing[0];
+    if (currentEvent.deletedAt !== null)
+      return apiError(
+        c,
+        409,
+        "CONFLICT",
+        "Sự kiện đã xoá, không thể chỉnh sửa",
+      );
     const nextStartTime = data.startTime ?? currentEvent.startTime;
     const nextEndTime = data.endTime ?? currentEvent.endTime;
 
@@ -247,7 +260,13 @@ adminEventsRoutes.patch("/events/:id", async (c) => {
         ...data,
         updatedAt: now,
       })
-      .where(and(eq(events.id, id), eq(events.status, currentEvent.status)))
+      .where(
+        and(
+          eq(events.id, id),
+          eq(events.status, currentEvent.status),
+          isNull(events.deletedAt),
+        ),
+      )
       .returning();
 
     if (!updated) {
@@ -284,4 +303,25 @@ adminEventsRoutes.patch("/events/:id", async (c) => {
     console.error(JSON.stringify({ event: "admin_event_update_failed" }));
     return apiError(c, 500, "INTERNAL_ERROR", "Không thể cập nhật sự kiện");
   }
+});
+
+// Keep registrations, assignments and audit logs; repeated deletion is idempotent.
+adminEventsRoutes.delete("/events/:id", async (c) => {
+  const db = getDb(c.env.DB);
+  const id = c.req.param("id");
+  const now = Date.now();
+  const [deleted] = await db
+    .update(events)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(and(eq(events.id, id), isNull(events.deletedAt)))
+    .returning();
+  if (deleted) return c.json(deleted);
+  const [existing] = await db
+    .select()
+    .from(events)
+    .where(eq(events.id, id))
+    .limit(1);
+  return existing
+    ? c.json(existing)
+    : apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
 });

@@ -193,7 +193,14 @@ describe("OpenAPI documentation", () => {
                 schema: {
                   type: "string",
                   default: "all",
-                  enum: ["all", "draft", "published", "completed", "cancelled"],
+                  enum: [
+                    "all",
+                    "draft",
+                    "published",
+                    "completed",
+                    "cancelled",
+                    "deleted",
+                  ],
                 },
               }),
               expect.objectContaining({

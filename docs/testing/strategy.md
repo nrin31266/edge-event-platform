@@ -446,11 +446,17 @@ this smoke test; never close another contributor's event.
    pagination, empty/out-of-range pages, detail links and edit links. Open direct
    detail/edit/registrations URLs, F5, then Back/Forward. Check 375px, tablet and
    desktop widths, sidebar, table scrolling, keyboard focus and field labels.
-2. Create a draft without a slug field; confirm the backend supplies a stable link. Verify required fields, invalid HTTPS cover URLs,
+2. Fill the compact create form without a slug field. Use the combined date/time
+   picker with minutes only, preview the public detail layout, return to editing,
+   and confirm either a draft or immediate publication. Preview must send no POST;
+   confirmation sends one POST, and a published event appears in the public catalog.
+   Confirm the backend supplies a stable link. Verify required fields, invalid HTTPS cover URLs,
    non-integer/zero capacity and an end time before start. Set a known Vietnam
    date/time and verify it in the detail and edit views, including on a device
    using another timezone. Double-click/press Enter while throttled: one POST.
-3. Edit the title/location, save, and reload. In DevTools, verify PATCH contains
+3. Edit the title/location and save. Confirm the updated detail opens immediately,
+   without an extra confirmation link; reopen edit and reload to check the saved data.
+   In DevTools, verify PATCH contains
    only changed supported fields. Create should be `201`, update `200`, with no
    client-supplied creator, ID or registration counter. Optional imageUrl can be cleared with null. Saving an
    unchanged form should issue no PATCH. Reload must never automatically resubmit.
@@ -515,6 +521,15 @@ batch. Existing lifecycle tests retain concurrency and audit rollback coverage.
 check-in responses and ticket cancellation; Staff lifecycle tests retain expiry
 and late-request ownership. Admin revalidation tests retain dirty/pending form
 ownership through temporary session errors.
+
+`event-form` covers validation before preview, the entered cover date, public-detail
+preview reuse, draft/publish confirmation, failed saves, duplicate protection,
+midnight/noon Vietnam conversion and preserving existing timestamp precision.
+`admin-session-refresh` also keeps forms, sidebar and preview visible through
+polling, tab visibility changes, BFCache and retryable session failures while
+blocking writes; logout, identity/role loss and expiry still discard private state.
+`workspace-contracts` verifies published creation is a single insert and rejects
+terminal/invalid initial statuses without inserting data.
 
 `workspace-navigation` exercises save/view/reedit with fresh event data,
 registration filter reset and Back/Forward controls, and retrying an empty public
@@ -581,3 +596,20 @@ Use the matrix in `AGENTS.md` to choose checks. Full verification is required fo
 foundation/infrastructure work and major PRs. Expand testing when behavior changes,
 not to inflate counts. Preserve real command output, PR reviews, CI runs,
 migration history, and measurements as they become available.
+
+Event workspace regressions cover persistent heading/navigation while tab data is
+pending, automatic filter/search URL updates with focus retention and Back/Forward,
+direct detail navigation after creation and editing, and typed deletion confirmation.
+In the deletion dialog, drag-select and copy the title into the confirmation input;
+only the exact title enables deletion. Worker
+integration verifies soft-delete authorization, discovery/write exclusion,
+idempotence, and retained registrations/ticket history.
+
+Staff regressions keep search controls mounted through slow or failed filtering
+and Back/Forward. Session checks retain manual QR input and pending scan outcomes
+for the same user, block new scans until verified, and discard the old workspace
+on logout, identity/role change, malformed sessions or denial. Offline recovery
+does not replay writes. Event-detail regressions refresh counts/status after a tab
+return, retain the shell on failure, and reject reads older than a completed write.
+Assignment removal tests delete the event immediately before the atomic operation
+and require 409 with its history retained; active-event repeats remain 204.

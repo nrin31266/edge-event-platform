@@ -15,6 +15,7 @@ export const eventStatusSchema = z.enum([
   "cancelled",
 ]);
 export type EventStatus = z.infer<typeof eventStatusSchema>;
+export type EventFilter = EventStatus | "all" | "deleted";
 export const statusLabels: Record<EventStatus, string> = {
   draft: "Bản nháp",
   published: "Đã công bố",
@@ -25,7 +26,7 @@ const timestamp = z
   .number()
   .int()
   .refine((n) => Number.isFinite(new Date(n).getTime()));
-// The common fields returned by all five Admin endpoints. POST/PATCH do not
+// The common fields returned by Admin event read/write endpoints. POST/PATCH do not
 // include the extra derived capacity fields present on GET responses.
 export const eventSchema = z.object({
   id: z.string().min(1),
@@ -33,6 +34,7 @@ export const eventSchema = z.object({
   slug: z.string(),
   description: z.string().nullable(),
   imageUrl: imageUrlSchema.nullable().optional(),
+  deletedAt: timestamp.nullable().optional(),
   location: z.string(),
   startTime: timestamp,
   endTime: timestamp,
@@ -81,7 +83,7 @@ export function createAdminEventsApi(
   return {
     list: (
       page: number,
-      status: EventStatus | "all",
+      status: EventFilter,
       signal?: AbortSignal,
       limit = 10,
       query = "",
@@ -105,6 +107,8 @@ export function createAdminEventsApi(
         method: "PATCH",
         body: JSON.stringify(data),
       }),
+    remove: (id: string) =>
+      request(path(id), eventSchema, { method: "DELETE" }),
     registrations: (
       id: string,
       page: number,
