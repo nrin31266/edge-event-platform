@@ -1,5 +1,7 @@
+import { Link, useNavigate } from "react-router";
+import { NavigationPrompt } from "@/components/navigation-prompt";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
-import { RiCheckLine, RiSaveLine } from "@remixicon/react";
+import { RiSaveLine, RiEyeLine } from "@remixicon/react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,33 +28,45 @@ import { Spinner } from "@/components/ui/spinner";
 import { adminEventsApi, statusLabels, type AdminEvent } from "./api";
 import {
   createEventSubmitter,
+  prepareEventSave,
   toEventForm,
   type SaveResult,
   type EventFormValues,
 } from "./form-model";
 import { adminEventHref } from "./navigation";
-import { AdminRequestError } from "./event-ui";
+import { AdminRequestError } from "../admin-ui";
 import { AdminMutationAccess } from "../mutation-access";
+import { EventPreview } from "./event-preview";
 
 type FormState = SaveResult | { status: "idle" | "submitting" };
 const labels = {
   title: "Tên sự kiện",
-  slug: "Slug",
   location: "Địa điểm",
   startTime: "Bắt đầu",
   endTime: "Kết thúc",
   maxCapacity: "Sức chứa",
 } as const;
 
-export function AdminEventForm({ event }: { event?: AdminEvent }) {
+export function AdminEventForm({
+  event,
+  onSaved,
+}: {
+  event?: AdminEvent;
+  onSaved?: (event: AdminEvent) => void;
+}) {
+  const navigate = useNavigate();
   const canMutate = useContext(AdminMutationAccess);
   const [initialValues] = useState(() => toEventForm(event));
   const [values, setValues] = useState(initialValues);
+  const [confirmation, setConfirmation] = useState("");
+  const [confirmationError, setConfirmationError] = useState(false);
   const [submit] = useState(() => createEventSubmitter(adminEventsApi, event));
   const [state, setState] = useState<FormState>({ status: "idle" });
+  const [preview, setPreview] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const pending = state.status === "submitting";
-  const disabled = pending || !canMutate();
+  const disabled = pending;
+  const canSave = !pending && canMutate();
   const mounted = useRef(true);
   const dirty =
     state.status !== "success" &&
@@ -63,6 +77,10 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
     state.status === "invalid" || state.status === "error" ? state.fields : {};
   const terminal =
     event?.status === "completed" || event?.status === "cancelled";
+  const closing =
+    !!event &&
+    !terminal &&
+    (values.status === "cancelled" || values.status === "completed");
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -84,6 +102,12 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
         ?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')
         ?.focus();
   }, [state]);
+  useEffect(() => {
+    if (state.status === "success") {
+      onSaved?.(state.event);
+      void navigate(adminEventHref(state.event.id), { replace: true });
+    }
+  }, [state, navigate, onSaved]);
   function set<K extends keyof EventFormValues>(
     key: K,
     value: EventFormValues[K],
@@ -93,13 +117,41 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (pending || !canMutate()) return;
+    if (!event) {
+      const prepared = prepareEventSave(values);
+      if (prepared.status !== "ready") {
+        setState(prepared);
+        return;
+      }
+      setState({ status: "idle" });
+      setPreview(true);
+      return;
+    }
+    if (closing && confirmation !== event?.title) {
+      setConfirmationError(true);
+      form.current
+        ?.querySelector<HTMLInputElement>("#event-confirmation")
+        ?.focus();
+      return;
+    }
+    await confirmSave();
+  }
+  async function confirmSave() {
+    if (pending || !canMutate()) return;
+    setPreview(false);
     setState({ status: "submitting" });
     const result = await submit(values);
     if (mounted.current && result.status !== "ignored") setState(result);
   }
   function input(key: keyof typeof labels, type = "text") {
+    const help = key === "title" || key === "maxCapacity";
     return (
-      <Field data-invalid={!!errors[key]} data-disabled={disabled} key={key}>
+      <Field
+        className="gap-2"
+        data-invalid={!!errors[key]}
+        data-disabled={disabled}
+        key={key}
+      >
         <FieldLabel htmlFor={`event-${key}`}>
           {labels[key]} <span aria-hidden="true">*</span>
         </FieldLabel>
@@ -107,11 +159,20 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
           id={`event-${key}`}
           name={key}
           type={type}
-          value={values[key]}
+          value={
+            type === "datetime-local" ? values[key].slice(0, 16) : values[key]
+          }
           required
           disabled={disabled}
           aria-invalid={!!errors[key]}
-          aria-describedby={`event-${key}-help${errors[key] ? ` event-${key}-error` : ""}`}
+          aria-describedby={
+            [
+              help ? `event-${key}-help` : "",
+              errors[key] ? `event-${key}-error` : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           min={
             key === "maxCapacity"
               ? Math.max(1, event?.currentRegistrations ?? 0)
@@ -120,24 +181,22 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
           maxLength={key === "title" ? 100 : undefined}
           step={
             type === "datetime-local"
-              ? "0.001"
+              ? "60"
               : key === "maxCapacity"
                 ? "1"
                 : undefined
           }
           onChange={(e) => set(key, e.target.value)}
         />
-        <FieldDescription id={`event-${key}-help`}>
-          {key === "slug"
-            ? "Chữ thường không dấu, số và dấu gạch ngang; tối thiểu 3 ký tự."
-            : key === "startTime" || key === "endTime"
-              ? "Giờ Việt Nam (UTC+7), kể cả khi máy đang ở múi giờ khác."
-              : key === "maxCapacity"
-                ? `Số nguyên từ ${Math.max(1, event?.currentRegistrations ?? 0)} trở lên.`
-                : key === "title"
-                  ? "Từ 3 đến 100 ký tự."
-                  : "Địa điểm diễn ra sự kiện."}
-        </FieldDescription>
+        {help ? (
+          <FieldDescription id={`event-${key}-help`}>
+            {key === "maxCapacity"
+              ? `Số nguyên từ ${Math.max(1, event?.currentRegistrations ?? 0)} trở lên.`
+              : key === "title"
+                ? "Từ 3 đến 100 ký tự."
+                : "Địa điểm diễn ra sự kiện."}
+          </FieldDescription>
+        ) : null}
         {errors[key] ? (
           <FieldError id={`event-${key}-error`}>{errors[key]}</FieldError>
         ) : null}
@@ -145,37 +204,7 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
     );
   }
   if (state.status === "success")
-    return (
-      <div role="status" className="flex flex-col items-start gap-5">
-        <Alert>
-          <RiCheckLine aria-hidden="true" />
-          <AlertTitle>
-            {event ? "Đã lưu thay đổi" : "Đã tạo bản nháp"}
-          </AlertTitle>
-          <AlertDescription>
-            {state.event.title}
-            {event
-              ? " đã được cập nhật."
-              : ". Sự kiện chưa xuất hiện công khai; bạn có thể công bố trong phần chỉnh sửa."}
-          </AlertDescription>
-        </Alert>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            nativeButton={false}
-            render={<a href={adminEventHref(state.event.id)} />}
-          >
-            Xem sự kiện
-          </Button>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<a href="/admin/events" />}
-          >
-            Về danh sách
-          </Button>
-        </div>
-      </div>
-    );
+    return <div role="status">Đang mở sự kiện…</div>;
   if (
     state.status === "error" &&
     (state.error.status === 401 || state.error.status === 403)
@@ -187,15 +216,16 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
       noValidate
       onSubmit={save}
       aria-busy={pending}
-      className="flex flex-col gap-6"
+      className="flex w-full max-w-5xl flex-col gap-5"
     >
+      <NavigationPrompt when={dirty} />
       {state.status === "error" ? (
         <Alert variant="destructive" tabIndex={-1}>
           <AlertTitle>Chưa thể lưu sự kiện</AlertTitle>
           <AlertDescription>
             {state.error.message}
             {state.error.status === 409
-              ? " Kiểm tra slug, sức chứa và trạng thái mới nhất. Dữ liệu bạn vừa nhập vẫn được giữ lại."
+              ? " Kiểm tra sức chứa và trạng thái mới nhất. Dữ liệu bạn vừa nhập vẫn được giữ lại."
               : ""}
           </AlertDescription>
         </Alert>
@@ -210,120 +240,178 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
           Chưa có thay đổi để lưu.
         </p>
       ) : null}
-      <Card>
-        <CardHeader>
-          <CardTitle>Thông tin sự kiện</CardTitle>
-          <CardDescription>Các trường có dấu * là bắt buộc.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            {input("title")}
-            {input("slug")}
-            {input("location")}
-            <Field>
-              <FieldLabel htmlFor="event-description">Mô tả</FieldLabel>
-              <Textarea
-                id="event-description"
-                name="description"
-                rows={6}
-                value={values.description}
-                disabled={disabled}
-                onChange={(e) => set("description", e.target.value)}
-                aria-invalid={!!errors.description}
-                aria-describedby={
-                  errors.description ? "event-description-error" : undefined
-                }
-              />
-              {errors.description ? (
-                <FieldError id="event-description-error">
-                  {errors.description}
-                </FieldError>
-              ) : null}
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Lịch và sức chứa</CardTitle>
-          <CardDescription>
-            Thời gian kết thúc phải sau thời gian bắt đầu.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <FieldGroup className="grid gap-6 md:grid-cols-2">
-              {input("startTime", "datetime-local")}
-              {input("endTime", "datetime-local")}
-            </FieldGroup>
-            {input("maxCapacity", "number")}
-            {event ? (
-              <Field
-                data-invalid={!!errors.status}
-                data-disabled={disabled || terminal}
-              >
-                <FieldLabel htmlFor="event-status">Trạng thái</FieldLabel>
-                <NativeSelect
-                  id="event-status"
-                  name="status"
-                  value={values.status}
-                  disabled={disabled || terminal}
-                  aria-invalid={!!errors.status}
-                  aria-describedby="event-status-help"
-                  onChange={(e) => set("status", e.target.value)}
-                >
-                  {Object.entries(statusLabels).map(([value, label]) => (
-                    <NativeSelectOption key={value} value={value}>
-                      {label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <FieldDescription id="event-status-help">
-                  {terminal
-                    ? "Trạng thái này đã đóng và không thể mở lại. Bạn vẫn có thể cập nhật thông tin sự kiện."
-                    : "Công bố để mở đăng ký. Hoàn tất hoặc hủy sẽ đóng đăng ký và không thể mở lại."}
-                </FieldDescription>
-                {errors.status ? (
-                  <FieldError>{errors.status}</FieldError>
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Thông tin sự kiện</CardTitle>
+            <CardDescription>Các trường có dấu * là bắt buộc.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              {input("title")}
+              <Field>
+                <FieldLabel htmlFor="event-description">Mô tả</FieldLabel>
+                <Textarea
+                  id="event-description"
+                  name="description"
+                  rows={5}
+                  className="h-24 min-h-24 field-sizing-fixed"
+                  placeholder="Giới thiệu nội dung, hoạt động và những điều người tham dự cần biết."
+                  value={values.description}
+                  disabled={disabled}
+                  onChange={(e) => set("description", e.target.value)}
+                  aria-invalid={!!errors.description}
+                  aria-describedby={
+                    errors.description ? "event-description-error" : undefined
+                  }
+                />
+                {errors.description ? (
+                  <FieldError id="event-description-error">
+                    {errors.description}
+                  </FieldError>
                 ) : null}
               </Field>
-            ) : (
-              <Alert>
-                <AlertTitle>Bắt đầu từ bản nháp</AlertTitle>
-                <AlertDescription>
-                  Sau khi tạo, bạn có thể kiểm tra thông tin và công bố sự kiện
-                  trong trang chỉnh sửa.
-                </AlertDescription>
-              </Alert>
-            )}
-            {event &&
-            !terminal &&
-            (values.status === "cancelled" || values.status === "completed") ? (
-              <Alert variant="destructive">
-                <AlertTitle>Thay đổi trạng thái không thể đảo ngược</AlertTitle>
-                <AlertDescription>
-                  Sự kiện sẽ ngừng nhận đăng ký và không thể chuyển về bản nháp
-                  hoặc công bố lại.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </FieldGroup>
-        </CardContent>
-      </Card>
+              <Field data-invalid={!!errors.imageUrl}>
+                <FieldLabel htmlFor="event-imageUrl">
+                  Ảnh bìa · URL HTTPS (tùy chọn)
+                </FieldLabel>
+                <Input
+                  id="event-imageUrl"
+                  name="imageUrl"
+                  type="url"
+                  maxLength={2048}
+                  placeholder="https://…/anh-su-kien.jpg"
+                  value={values.imageUrl ?? ""}
+                  onChange={(e) => set("imageUrl", e.target.value)}
+                  disabled={disabled}
+                  aria-invalid={!!errors.imageUrl}
+                  aria-describedby="event-imageUrl-help"
+                />
+                <FieldDescription id="event-imageUrl-help">
+                  Để trống để dùng ảnh bìa theo ngày sự kiện.
+                </FieldDescription>
+                {errors.imageUrl ? (
+                  <FieldError>{errors.imageUrl}</FieldError>
+                ) : null}
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Thời gian và địa điểm</CardTitle>
+            <CardDescription>
+              Giờ Việt Nam (UTC+7). Kết thúc sau bắt đầu.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <FieldGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {input("startTime", "datetime-local")}
+                {input("endTime", "datetime-local")}
+              </FieldGroup>
+              {input("location")}
+              <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                {input("maxCapacity", "number")}
+                <Field
+                  data-invalid={!!errors.status}
+                  data-disabled={disabled || terminal}
+                >
+                  <FieldLabel htmlFor="event-status">
+                    {event ? "Trạng thái" : "Khi tạo sự kiện"}
+                  </FieldLabel>
+                  <NativeSelect
+                    id="event-status"
+                    name="status"
+                    value={values.status}
+                    disabled={disabled || terminal}
+                    aria-invalid={!!errors.status}
+                    aria-describedby="event-status-help"
+                    className="w-full"
+                    onChange={(e) => set("status", e.target.value)}
+                  >
+                    {Object.entries(
+                      event
+                        ? statusLabels
+                        : { draft: "Lưu bản nháp", published: "Công bố ngay" },
+                    ).map(([value, label]) => (
+                      <NativeSelectOption key={value} value={value}>
+                        {label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <FieldDescription id="event-status-help">
+                    {!event
+                      ? values.status === "published"
+                        ? "Xuất hiện công khai và mở đăng ký ngay sau khi xác nhận."
+                        : "Lưu để hoàn thiện; chưa xuất hiện công khai."
+                      : terminal
+                        ? "Trạng thái này đã đóng và không thể mở lại. Bạn vẫn có thể cập nhật thông tin sự kiện."
+                        : "Công bố để mở đăng ký. Hoàn tất hoặc hủy sẽ đóng đăng ký và không thể mở lại."}
+                  </FieldDescription>
+                  {errors.status ? (
+                    <FieldError>{errors.status}</FieldError>
+                  ) : null}
+                </Field>
+              </FieldGroup>
+              {closing ? (
+                <>
+                  <Alert variant="destructive">
+                    <AlertTitle>
+                      Thay đổi trạng thái không thể đảo ngược
+                    </AlertTitle>
+                    <AlertDescription>
+                      Sự kiện sẽ ngừng nhận đăng ký và không thể chuyển về bản
+                      nháp hoặc công bố lại.
+                    </AlertDescription>
+                  </Alert>
+                  <Field data-invalid={confirmationError}>
+                    <FieldLabel htmlFor="event-confirmation">
+                      Nhập tên sự kiện để xác nhận
+                    </FieldLabel>
+                    <FieldDescription id="event-confirmation-help">
+                      Nhập chính xác: <strong>{event?.title}</strong>
+                    </FieldDescription>
+                    <Input
+                      id="event-confirmation"
+                      value={confirmation}
+                      autoComplete="off"
+                      disabled={disabled}
+                      aria-invalid={confirmationError}
+                      aria-describedby="event-confirmation-help"
+                      onChange={(e) => {
+                        setConfirmation(e.target.value);
+                        setConfirmationError(false);
+                      }}
+                    />
+                    {confirmationError ? (
+                      <FieldError>
+                        Tên xác nhận chưa khớp với sự kiện.
+                      </FieldError>
+                    ) : null}
+                  </Field>
+                </>
+              ) : null}
+            </FieldGroup>
+          </CardContent>
+        </Card>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={disabled}>
+        <Button type="submit" size="lg" disabled={!canSave}>
           {pending ? (
             <Spinner aria-hidden="true" data-icon="inline-start" />
-          ) : (
+          ) : event ? (
             <RiSaveLine aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <RiEyeLine aria-hidden="true" data-icon="inline-start" />
           )}
-          {pending ? "Đang lưu…" : event ? "Lưu thay đổi" : "Tạo bản nháp"}
+          {pending ? "Đang lưu…" : event ? "Lưu thay đổi" : "Xem trước sự kiện"}
         </Button>
         <Button
           variant="outline"
           nativeButton={false}
           render={
-            <a href={event ? adminEventHref(event.id) : "/admin/events"} />
+            <Link to={event ? adminEventHref(event.id) : "/admin/events"} />
           }
         >
           Quay lại{event ? " sự kiện" : " danh sách"}
@@ -332,6 +420,15 @@ export function AdminEventForm({ event }: { event?: AdminEvent }) {
           {pending ? "Đang xử lý yêu cầu. Vui lòng đợi." : ""}
         </span>
       </div>
+      {!event && preview ? (
+        <EventPreview
+          values={values}
+          open={preview}
+          onOpenChange={setPreview}
+          onConfirm={() => void confirmSave()}
+          canConfirm={canSave}
+        />
+      ) : null}
     </form>
   );
 }

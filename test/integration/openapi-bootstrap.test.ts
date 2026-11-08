@@ -84,7 +84,6 @@ describe("OpenAPI documentation", () => {
     expect(spec.components.schemas.CreateEventInput.required).toEqual(
       expect.arrayContaining([
         "title",
-        "slug",
         "location",
         "startTime",
         "endTime",
@@ -194,7 +193,14 @@ describe("OpenAPI documentation", () => {
                 schema: {
                   type: "string",
                   default: "all",
-                  enum: ["all", "draft", "published", "completed", "cancelled"],
+                  enum: [
+                    "all",
+                    "draft",
+                    "published",
+                    "completed",
+                    "cancelled",
+                    "deleted",
+                  ],
                 },
               }),
               expect.objectContaining({

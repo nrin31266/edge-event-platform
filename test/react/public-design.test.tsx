@@ -1,0 +1,65 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import App from "../../src/react-app/App";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+it("keeps the hero, switches layouts without fetching again and shows event facts once", async () => {
+  window.history.replaceState({}, "", "/events");
+  const event = {
+    id: "evt_a",
+    slug: "hoi-thao",
+    title: "Hội thảo Thiết kế",
+    description: "Một buổi chia sẻ thiết kế sản phẩm.",
+    imageUrl: null,
+    location: "Hội trường A",
+    startTime: 1800000000000,
+    endTime: 1800003600000,
+    maxCapacity: 20,
+    currentRegistrations: 4,
+    remainingSpots: 16,
+    isFull: false,
+    createdAt: 1,
+  };
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
+    Response.json(
+      String(path).startsWith("/api/events?")
+        ? {
+            events: [event],
+            pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+          }
+        : event,
+    ),
+  );
+  const router = createBrowserRouter([{ path: "*", Component: App }]);
+  render(<RouterProvider router={router} />);
+  await screen.findByRole("heading", { name: event.title });
+  expect(screen.getByRole("heading", { name: /Gặp gỡ ý tưởng/ })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Không gian Staff" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Đăng nhập" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Dạng danh sách" }));
+  await waitFor(() => expect(window.location.search).toContain("view=list"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("link", { name: event.title }));
+  await screen.findByRole("button", { name: "Đăng ký ngay" });
+  expect(screen.getAllByText(event.location)).toHaveLength(1);
+  expect(screen.getAllByRole("heading", { name: event.title })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Danh sách sự kiện" }));
+  await screen.findByRole("heading", { name: event.title });
+  expect(
+    screen
+      .getByRole("button", { name: "Dạng danh sách" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  router.dispose();
+});

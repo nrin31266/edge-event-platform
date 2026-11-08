@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  RiArrowLeftLine,
   RiEyeLine,
   RiEyeOffLine,
-  RiLockLine,
   RiLoginBoxLine,
-  RiShieldCheckLine,
+  RiMailLine,
+  RiLockLine,
 } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,14 +23,12 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { createLoginSubmitter, type LoginResult } from "./auth-actions";
 
@@ -72,47 +69,18 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   return (
     <main
       id="main-content"
-      className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-[1fr_1fr] lg:gap-20"
+      className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10"
     >
-      <section
-        className="flex flex-col items-start gap-6"
-        aria-labelledby="admin-intro"
-      >
-        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <RiShieldCheckLine className="size-7" aria-hidden="true" />
-        </span>
-        <h1
-          id="admin-intro"
-          className="max-w-md text-4xl font-semibold leading-tight tracking-tight sm:text-5xl"
-        >
-          Không gian dành cho người tổ chức.
-        </h1>
-        <p className="max-w-md text-base leading-relaxed text-muted-foreground">
-          Đăng nhập bằng tài khoản nội bộ để truy cập khu vực quản trị Edge
-          Event Platform.
-        </p>
-        <Separator className="max-w-md" />
-        <p className="flex max-w-md items-start gap-3 text-sm leading-relaxed text-muted-foreground">
-          <RiLockLine className="mt-1 size-4 shrink-0" aria-hidden="true" />
-          Tài khoản được cấp bởi quản trị viên. Nếu bạn cần tham dự sự kiện, hãy
-          quay lại danh sách sự kiện công khai.
-        </p>
-        <Button
-          variant="ghost"
-          nativeButton={false}
-          render={<a href="/events" />}
-        >
-          <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
-          Khám phá sự kiện
-        </Button>
-      </section>
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 id="admin-login-heading">Đăng nhập quản trị</h2>
+            <h1 id="admin-login-heading" className="text-2xl font-semibold">
+              Đăng nhập Edge Event
+            </h1>
           </CardTitle>
           <CardDescription>
-            Sử dụng email và mật khẩu của tài khoản nội bộ.
+            Dùng tài khoản nội bộ do Admin cấp. Hệ thống mở đúng không gian theo
+            vai trò của bạn.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -139,27 +107,32 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             <FieldGroup>
               <Field data-invalid={!!errors.email} data-disabled={pending}>
                 <FieldLabel htmlFor="admin-email">Email</FieldLabel>
-                <Input
-                  id="admin-email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                  value={values.email}
-                  disabled={pending}
-                  aria-invalid={!!errors.email}
-                  aria-describedby={
-                    errors.email ? "admin-email-error" : undefined
-                  }
-                  onChange={(event) =>
-                    setValues((previous) => ({
-                      ...previous,
-                      email: event.target.value,
-                    }))
-                  }
-                />
+                <InputGroup>
+                  <InputGroupAddon>
+                    <RiMailLine aria-hidden="true" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="admin-email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    value={values.email}
+                    disabled={pending}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={
+                      errors.email ? "admin-email-error" : undefined
+                    }
+                    onChange={(event) =>
+                      setValues((previous) => ({
+                        ...previous,
+                        email: event.target.value,
+                      }))
+                    }
+                  />
+                </InputGroup>
                 {errors.email ? (
                   <FieldError id="admin-email-error">{errors.email}</FieldError>
                 ) : null}
@@ -167,6 +140,9 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
               <Field data-invalid={!!errors.password} data-disabled={pending}>
                 <FieldLabel htmlFor="admin-password">Mật khẩu</FieldLabel>
                 <InputGroup>
+                  <InputGroupAddon>
+                    <RiLockLine aria-hidden="true" />
+                  </InputGroupAddon>
                   <InputGroupInput
                     id="admin-password"
                     name="password"
@@ -210,10 +186,8 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                 ) : null}
               </Field>
             </FieldGroup>
-            <p role="status" className="min-h-5 text-sm text-muted-foreground">
-              {pending
-                ? "Đang đăng nhập và kiểm tra phiên của bạn…"
-                : "Chỉ tài khoản Admin có quyền truy cập Dashboard."}
+            <p role="status" className="sr-only">
+              {pending ? "Đang đăng nhập và kiểm tra phiên của bạn…" : ""}
             </p>
           </form>
         </CardContent>

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import { RiRefreshLine, RiTeamLine } from "@remixicon/react";
-import { Button } from "@/components/ui/button";
+import { RiTeamLine } from "@remixicon/react";
+import { RefreshButton } from "@/components/refresh-button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -24,8 +25,8 @@ import {
   AdminHeading,
   AdminLoading,
   AdminRequestError,
-} from "../events/event-ui";
-import { useAdminRequest } from "../events/use-admin-request";
+} from "../admin-ui";
+import { useAdminRequest } from "../use-admin-request";
 import { adminStaffApi, type StaffAccount } from "./api";
 import { StaffForm } from "./staff-form";
 
@@ -61,10 +62,19 @@ function StaffList({ accounts }: { accounts: StaffAccount[] }) {
             {accounts.map((staff) => (
               <TableRow key={staff.id}>
                 <TableCell className="max-w-80 whitespace-normal">
-                  <p className="break-words font-medium">{staff.name}</p>
-                  <p className="mt-1 break-all text-muted-foreground">
-                    {staff.email}
-                  </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar>
+                      <AvatarFallback>
+                        {staff.name.slice(0, 2).toLocaleUpperCase("vi-VN")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="break-words font-medium">{staff.name}</p>
+                      <p className="mt-1 break-all text-muted-foreground">
+                        {staff.email}
+                      </p>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">Staff</Badge>
@@ -113,7 +123,7 @@ export function StaffManagementPage() {
     (signal: AbortSignal) => adminStaffApi.list(signal),
     [],
   );
-  const { state, retry } = useAdminRequest(load);
+  const { state, retry, isRefreshing } = useAdminRequest(load);
   const [denied, setDenied] = useState<AdminApiError | null>(null);
   const accessError =
     denied ??
@@ -124,18 +134,11 @@ export function StaffManagementPage() {
   if (accessError) return <AdminRequestError error={accessError} />;
   return (
     <>
-      <AdminHeading
-        title="Quản lý nhân viên"
-        description="Cấp tài khoản nội bộ cho đội ngũ soát vé và xem danh sách nhân viên hiện có."
-      >
-        <Button
-          variant="outline"
+      <AdminHeading title="Nhân sự" icon={RiTeamLine}>
+        <RefreshButton
           onClick={retry}
-          disabled={state.status === "loading"}
-        >
-          <RiRefreshLine aria-hidden="true" data-icon="inline-start" />
-          Làm mới danh sách
-        </Button>
+          busy={state.status === "loading" || isRefreshing}
+        />
       </AdminHeading>
       <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
         <Card className="min-w-0">

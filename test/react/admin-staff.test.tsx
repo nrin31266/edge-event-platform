@@ -3,10 +3,10 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
 } from "@testing-library/react";
+import { render } from "./render";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AdminArea } from "../../src/react-app/features/admin/admin-area";
 import { parseAdminRoute } from "../../src/react-app/features/admin/access";
@@ -154,16 +154,14 @@ function error(status: number, code: string) {
 it("renders real Staff fields and navigation on a directly opened route", async () => {
   await mount();
   expect(
-    screen.getByRole("heading", { name: "Quản lý nhân viên", level: 1 }),
+    screen.getByRole("heading", { name: "Nhân sự", level: 1 }),
   ).toBeTruthy();
   expect(screen.getAllByText("staff-a@example.test").length).toBeGreaterThan(0);
   expect(
-    screen
-      .getByRole("link", { name: "Quản lý nhân viên" })
-      .getAttribute("aria-current"),
+    screen.getByRole("link", { name: "Nhân sự" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
-    screen.getByRole("link", { name: "Thống kê tham dự" }).getAttribute("href"),
+    screen.getByRole("link", { name: "Thống kê" }).getAttribute("href"),
   ).toBe("/admin/analytics");
 });
 it("shows loading then the empty state and can retry a failed list", async () => {
@@ -276,7 +274,9 @@ it.each([401, 403])("fails closed on list HTTP %s", async (status) => {
   await mount();
   expect(screen.queryByLabelText("Mật khẩu ban đầu")).toBeNull();
   if (status === 401)
-    expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+    expect(window.location.replace).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/login(?:\?|$)/),
+    );
   else expect(screen.getByText("Không đủ quyền truy cập")).toBeTruthy();
   expect(posts).toHaveLength(0);
 });
@@ -293,7 +293,9 @@ it.each([401, 403])(
     expect(original.isConnected).toBe(false);
     expect(screen.queryByLabelText("Mật khẩu ban đầu")).toBeNull();
     if (status === 401)
-      expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+      expect(window.location.replace).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/login(?:\?|$)/),
+      );
     expect(posts).toHaveLength(1);
   },
 );
@@ -320,7 +322,7 @@ it("preserves the draft and pending create across same-Admin revalidation withou
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(node.isConnected).toBe(true);
-  expect(node.closest("[hidden][inert]")).toBeTruthy();
+  expect(node.closest("[hidden][inert]")).toBeNull();
   fireEvent.submit(node);
   expect(posts).toHaveLength(1);
   await act(async () => refreshing.resolve(Response.json(session())));
@@ -365,7 +367,7 @@ it("retains unsaved Staff fields but blocks new mutations during session revalid
   });
   fireEvent.submit(original);
   expect(posts).toHaveLength(0);
-  expect(original.closest("[hidden][inert]")).toBeTruthy();
+  expect(original.closest("[hidden][inert]")).toBeNull();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(450);
     pending.resolve(Response.json(session()));
@@ -388,7 +390,9 @@ it("destroys the Staff form on revoked session and ignores a late create respons
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(original.isConnected).toBe(false);
-  expect(window.location.replace).toHaveBeenCalledWith("/admin/login");
+  expect(window.location.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/login(?:\?|$)/),
+  );
   await act(async () => saving.resolve(Response.json(staff, { status: 201 })));
   expect(screen.queryByText("Đã tạo tài khoản Staff")).toBeNull();
 });

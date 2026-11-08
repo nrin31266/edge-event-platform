@@ -1,9 +1,10 @@
+import { Link } from "react-router";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { RiCalendarEventLine, RiShieldKeyholeLine } from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { WorkspaceLoading } from "@/components/workspace-loading";
 import type { AdminRoute } from "./access";
 import { useAdminAccess } from "./use-admin-access";
 import { EventManagement } from "./events/event-management";
@@ -12,7 +13,9 @@ import { DashboardShell } from "./dashboard-shell";
 import { LoginPage } from "./login-page";
 import { LogoutButton } from "./logout-button";
 import { StaffManagementPage } from "./staff/staff-page";
-import { AdminLoading } from "./events/event-ui";
+import { AdminLoading } from "./admin-ui";
+import { DashboardPage } from "./dashboard-page";
+import { loginHref, roleDestination } from "./login-navigation";
 
 const AnalyticsPage = lazy(() =>
   import("./analytics/analytics-page").then((module) => ({
@@ -21,15 +24,10 @@ const AnalyticsPage = lazy(() =>
 );
 import { AdminMutationAccess, AdminSessionReset } from "./mutation-access";
 
-function SessionLoading({ retained = false }: { retained?: boolean }) {
+function SessionLoading({ login = false }: { login?: boolean }) {
   return (
-    <main
-      id={retained ? undefined : "main-content"}
-      className="flex min-h-svh items-center justify-center gap-3 px-5"
-      role="status"
-    >
-      <Spinner aria-hidden="true" />
-      <p>Đang kiểm tra phiên đăng nhập…</p>
+    <main id="main-content">
+      <WorkspaceLoading login={login} />
     </main>
   );
 }
@@ -50,16 +48,20 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     [blocked, expiresAt],
   );
   const redirect =
-    access.kind === "admin" && route === "login"
-      ? "/admin"
+    (access.kind === "admin" || access.kind === "forbidden") &&
+    route === "login"
+      ? roleDestination(
+          access.user.role,
+          new URLSearchParams(window.location.search).get("next"),
+        )
       : access.kind === "anonymous" && route !== "login"
-        ? "/admin/login"
+        ? loginHref(window.location.pathname + window.location.search)
         : null;
 
   useEffect(() => {
     document.title =
       route === "login"
-        ? "Đăng nhập quản trị | Edge Event"
+        ? "Đăng nhập | Edge Event"
         : route === "events"
           ? "Quản lý sự kiện | Edge Event"
           : route === "analytics"
@@ -123,72 +125,49 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     route !== "login"
   )
     return (
-      <>
-        {access.kind === "interrupted" ? (
-          <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-5 px-5">
-            <Alert variant="destructive">
-              <AlertTitle>Chưa thể xác minh lại phiên</AlertTitle>
-              <AlertDescription>
-                Kết nối tạm thời gián đoạn. Bản nháp và thao tác đang xử lý được
-                giữ nguyên; khu vực quản trị tạm khóa đến khi phiên được xác
-                minh lại.
-              </AlertDescription>
-            </Alert>
-            <Button
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Thử lại
-            </Button>
-          </main>
-        ) : blocked ? (
-          <SessionLoading retained />
-        ) : null}
-        <div
-          hidden={blocked}
-          inert={blocked}
-          aria-hidden={blocked || undefined}
-          onClickCapture={(event) => {
-            if (!canMutate()) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-          onSubmitCapture={(event) => {
-            if (!canMutate()) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-        >
-          {/* Same Admin: preserve the React owner, including pending saves.
+      <div>
+        {/* Same Admin: preserve the React owner, including pending saves.
               Different Admin: discard all private state before showing it. */}
-          <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
-            <AdminSessionReset.Provider value={invalidate}>
-              <DashboardShell
-                user={access.user}
-                blocked={blocked}
-                section={
-                  route === "events" ||
-                  route === "analytics" ||
-                  route === "staff"
-                    ? route
-                    : "dashboard"
-                }
-              >
-                {route === "events" ? <EventManagement /> : null}
-                {route === "staff" ? <StaffManagementPage /> : null}
-                {route === "analytics" ? (
-                  <Suspense fallback={<AdminLoading />}>
-                    <AnalyticsPage />
-                  </Suspense>
-                ) : null}
-              </DashboardShell>
-            </AdminSessionReset.Provider>
-          </AdminMutationAccess.Provider>
-        </div>
-      </>
+        <AdminMutationAccess.Provider key={access.user.id} value={canMutate}>
+          <AdminSessionReset.Provider value={invalidate}>
+            <DashboardShell
+              user={access.user}
+              section={
+                route === "events" || route === "analytics" || route === "staff"
+                  ? route
+                  : "dashboard"
+              }
+            >
+              {access.kind === "interrupted" ? (
+                <Alert>
+                  <AlertTitle>Chưa thể xác minh lại phiên</AlertTitle>
+                  <AlertDescription>
+                    <p>
+                      Kết nối tạm thời gián đoạn. Nội dung đang nhập vẫn được
+                      giữ; xác minh lại phiên để tiếp tục lưu.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refetch()}
+                    >
+                      Thử lại
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+              {route === "dashboard" ? <DashboardPage /> : null}
+              {route === "events" ? <EventManagement /> : null}
+              {route === "staff" ? <StaffManagementPage /> : null}
+              {route === "analytics" ? (
+                <Suspense fallback={<AdminLoading />}>
+                  <AnalyticsPage />
+                </Suspense>
+              ) : null}
+            </DashboardShell>
+          </AdminSessionReset.Provider>
+        </AdminMutationAccess.Provider>
+      </div>
     );
   if (
     restoring ||
@@ -197,7 +176,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
     access.kind === "interrupted" ||
     redirect
   )
-    return <SessionLoading />;
+    return <SessionLoading login={route === "login"} />;
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <a
@@ -207,8 +186,8 @@ export function AdminArea({ route }: { route: AdminRoute }) {
         Đến nội dung chính
       </a>
       <header className="border-b px-5 py-5 sm:px-8">
-        <a
-          href="/events"
+        <Link
+          to="/events"
           className="mx-auto flex max-w-6xl items-center gap-3 rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-primary"
         >
           <RiCalendarEventLine
@@ -216,7 +195,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
             className="size-6 text-primary"
           />
           Edge Event Platform
-        </a>
+        </Link>
       </header>
       {access.kind === "anonymous" ? (
         <LoginPage
@@ -251,6 +230,11 @@ export function AdminArea({ route }: { route: AdminRoute }) {
             </AlertDescription>
           </Alert>
           <div className="flex flex-wrap gap-3">
+            {access.kind === "forbidden" ? (
+              <Button nativeButton={false} render={<Link to="/staff" />}>
+                Về không gian Staff
+              </Button>
+            ) : null}
             {access.kind === "error" ? (
               <Button
                 onClick={() => {
@@ -265,7 +249,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
             <Button
               variant="ghost"
               nativeButton={false}
-              render={<a href="/events" />}
+              render={<Link to="/events" />}
             >
               Về trang sự kiện
             </Button>

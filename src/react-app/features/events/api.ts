@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { imageUrlSchema } from "../../../shared/schemas/event";
 
 // Local DTOs mirror GET /api/events and GET /api/events/:slug.
 // Event timestamps are Unix milliseconds; description is nullable.
@@ -11,6 +12,7 @@ const publicEventSchema = z.object({
   title: z.string().min(1),
   slug: z.string().min(1),
   description: z.string().nullable(),
+  imageUrl: imageUrlSchema.nullable().optional(),
   location: z.string(),
   startTime: timestamp,
   endTime: timestamp,
@@ -50,9 +52,14 @@ async function request(path: string, signal: AbortSignal): Promise<unknown> {
 export async function fetchEvents(
   page: number,
   signal: AbortSignal,
+  query = "",
+  time = "all",
 ): Promise<EventList> {
   return eventListSchema.parse(
-    await request(`/api/events?page=${page}&limit=10`, signal),
+    await request(
+      `/api/events?page=${page}&limit=10${query ? `&q=${encodeURIComponent(query)}` : ""}${time !== "all" ? `&time=${encodeURIComponent(time)}` : ""}`,
+      signal,
+    ),
   );
 }
 

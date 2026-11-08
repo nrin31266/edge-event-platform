@@ -6,8 +6,12 @@ import {
 import {
   formatEventDate,
   formatEventTime,
+  formatEventSchedule,
 } from "../../src/react-app/features/events/format";
-import { parseEventRoute } from "../../src/react-app/features/events/navigation";
+import {
+  parseEventRoute,
+  eventContextSearch,
+} from "../../src/react-app/features/events/navigation";
 
 const event = {
   id: "event-1",
@@ -143,4 +147,23 @@ it("formats Unix milliseconds in Vietnam time, including a UTC day boundary", ()
   const timestamp = Date.UTC(2026, 10, 5, 23, 30);
   expect(formatEventDate(timestamp)).toBe("06/11/2026");
   expect(formatEventTime(timestamp)).toBe("06:30");
+});
+
+it("retains only event discovery context in native detail and registration links", () => {
+  expect(eventContextSearch(3, "?q=Hall+A&time=upcoming&token=private")).toBe(
+    "?page=3&q=Hall+A&time=upcoming",
+  );
+  expect(eventContextSearch(1, "")).toBe("?page=1");
+});
+
+it("keeps list mode in event links and formats a schedule without repeating the same date", () => {
+  expect(eventContextSearch(2, "?q=Cloud&view=list&token=secret")).toBe(
+    "?page=2&q=Cloud&view=list",
+  );
+  expect(
+    formatEventSchedule(Date.UTC(2026, 10, 8, 1), Date.UTC(2026, 10, 8, 3)),
+  ).toBe("08/11/2026 · 08:00 – 10:00");
+  expect(
+    formatEventSchedule(Date.UTC(2026, 10, 8, 16), Date.UTC(2026, 10, 8, 18)),
+  ).toBe("08/11/2026 · 23:00 – 09/11/2026 · 01:00");
 });

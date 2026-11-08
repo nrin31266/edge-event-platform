@@ -1,7 +1,11 @@
 import { z, type ZodType } from "zod";
 import { API_ERROR_CODES } from "../shared/types/api";
 import { createStaffSchema } from "../shared/schemas/auth";
-import { createEventSchema, updateEventSchema } from "../shared/schemas/event";
+import {
+  createEventSchema,
+  updateEventSchema,
+  assignStaffSchema,
+} from "../shared/schemas/event";
 import {
   registerEventSchema,
   cancelRegistrationSchema,
@@ -39,6 +43,9 @@ const registrationStatus = {
 const fieldDescriptions: Record<string, string> = {
   title: "Tiêu đề sự kiện.",
   slug: "Đường dẫn public duy nhất của sự kiện.",
+  imageUrl:
+    "URL ảnh HTTPS tùy chọn, tối đa 2048 ký tự, không có credential; null để xóa.",
+  staffId: "ID tài khoản Staff cần phân công, không phải Admin.",
   description: "Mô tả sự kiện.",
   location: "Địa điểm tổ chức.",
   startTime: "Thời gian bắt đầu, Unix milliseconds UTC.",
@@ -89,6 +96,7 @@ const eventFields = {
   title: text,
   slug: text,
   description: { ...text, nullable: true },
+  imageUrl: { ...text, nullable: true, format: "uri" },
   location: text,
   startTime: timestamp,
   endTime: timestamp,
@@ -101,6 +109,7 @@ const derivedCapacity = {
   isFull: { type: "boolean" },
 };
 const adminEventFields = {
+  deletedAt: { ...timestamp, nullable: true },
   ...eventFields,
   status: eventStatus,
   createdBy: { ...text, nullable: true },
@@ -137,6 +146,65 @@ const authUser = object(
 );
 
 export const schemas = {
+  AssignStaffInput: input(
+    assignStaffSchema,
+    "Thêm riêng một Staff vào sự kiện. Không thay thế phân công khác.",
+  ),
+  AssignmentResult: object({ eventId: text, staffId: text }),
+  AssignedStaffList: array(
+    object({ id: text, name: text, email, assignedAt: timestamp }),
+  ),
+  StaffEvent: object({
+    id: text,
+    title: text,
+    slug: text,
+    location: text,
+    startTime: timestamp,
+    endTime: timestamp,
+    status: eventStatus,
+    maxCapacity: integer,
+    currentRegistrations: integer,
+    checkedIn: integer,
+  }),
+  StaffEventList: object({ events: array(ref("StaffEvent")), pagination }),
+  Dashboard: object({
+    summary: object({
+      totalEvents: integer,
+      totalRegistrations: integer,
+      totalCheckedIn: integer,
+      totalStaff: integer,
+    }),
+    statusCounts: object({
+      draft: integer,
+      published: integer,
+      completed: integer,
+      cancelled: integer,
+    }),
+    dailyActivity: {
+      type: "array",
+      minItems: 14,
+      maxItems: 14,
+      items: object({
+        day: timestamp,
+        registrations: integer,
+        checkins: integer,
+      }),
+    },
+    upcoming: array(ref("DashboardEvent")),
+    drafts: array(ref("DashboardEvent")),
+    generatedAt: timestamp,
+  }),
+  DashboardEvent: object({
+    id: text,
+    title: text,
+    slug: text,
+    status: eventStatus,
+    location: text,
+    startTime: timestamp,
+    endTime: timestamp,
+    maxCapacity: integer,
+    currentRegistrations: integer,
+  }),
   CreateEventInput: input(
     createEventSchema,
     "Sự kiện mới ở trạng thái draft. endTime phải sau startTime.",
@@ -222,6 +290,7 @@ export const schemas = {
       startTime: timestamp,
       endTime: timestamp,
       status: eventStatus,
+      deletedAt: { ...timestamp, nullable: true },
     }),
     qrToken: {
       ...text,

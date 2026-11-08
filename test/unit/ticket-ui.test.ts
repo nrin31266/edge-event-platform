@@ -168,3 +168,12 @@ it("encodes only the opaque raw token into a sharp raster that decodes correctly
 it("does not substitute a short ticket code for the check-in token", () => {
   expect(() => createTicketQrPixels("EVT-FIXTURE")).toThrow();
 });
+
+it("keeps a deleted event ticket readable while disabling its QR", () => {
+  expect(
+    getTicketStatus({
+      ...ticket,
+      event: { ...ticket.event, deletedAt: 1800000000001 },
+    }),
+  ).toMatchObject({ label: "Sự kiện đã được gỡ", canUseQr: false });
+});

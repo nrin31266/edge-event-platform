@@ -64,6 +64,7 @@ export interface TicketClaimData {
     startTime: number;
     endTime: number;
     status: "draft" | "published" | "completed" | "cancelled";
+    deletedAt?: number | null;
   };
   qrToken: string;
 }

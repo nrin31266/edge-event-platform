@@ -8,7 +8,7 @@ import { parseAdminEventRoute } from "../../src/react-app/features/admin/events/
 import {
   runAdminRequest,
   type AdminRequestState,
-} from "../../src/react-app/features/admin/events/use-admin-request";
+} from "../../src/react-app/features/admin/use-admin-request";
 import type { AdminEventList } from "../../src/react-app/features/admin/events/api";
 import {
   createEventSubmitter,
@@ -146,6 +146,23 @@ describe("admin event navigation and Vietnam time", () => {
 });
 
 describe("admin event form and HTTP boundary", () => {
+  it("creates without requiring a client slug and sends the optional cover", async () => {
+    const api = createAdminEventsApi(async (_path, init) => {
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty("slug");
+      expect(JSON.parse(String(init?.body))).toHaveProperty(
+        "imageUrl",
+        "https://example.test/cover.jpg",
+      );
+      return Response.json(event, { status: 201 });
+    });
+    expect(
+      await createEventSubmitter(api)({
+        ...values,
+        slug: "",
+        imageUrl: "https://example.test/cover.jpg",
+      }),
+    ).toMatchObject({ status: "success" });
+  });
   it.each([
     { ...values, title: "" },
     { ...values, slug: "Bad Slug" },
@@ -153,6 +170,8 @@ describe("admin event form and HTTP boundary", () => {
     { ...values, maxCapacity: "1.5" },
     { ...values, endTime: values.startTime },
     { ...values, startTime: "invalid" },
+    { ...values, status: "completed" },
+    { ...values, status: "cancelled" },
   ])("validates with shared schemas before making a request", async (input) => {
     let calls = 0;
     const submit = createEventSubmitter(
@@ -181,6 +200,7 @@ describe("admin event form and HTTP boundary", () => {
         startTime: event.startTime,
         endTime: event.endTime,
         maxCapacity: 30,
+        status: "draft",
       });
       return Response.json(
         { ...event, status: "draft", currentRegistrations: 0 },

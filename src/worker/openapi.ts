@@ -28,7 +28,7 @@ const errorMessages: Record<ApiErrorCode, string> = {
   TICKET_ALREADY_USED: "Vé đã được check-in trước đó",
   TICKET_EVENT_MISMATCH: "Vé thuộc sự kiện khác",
   TICKET_CANCELLED: "Vé đã bị hủy",
-  EVENT_NOT_OPEN: "Sự kiện không ở trạng thái published",
+  EVENT_NOT_OPEN: "Sự kiện không mở cho thao tác này hoặc đã hết giờ đăng ký",
 };
 
 function errors(cases: Record<number, ApiErrorCode[]>) {
@@ -108,6 +108,13 @@ const eventIdParameter = {
   schema: { type: "string" },
   example: "evt_cloud_2026",
 } as const;
+const searchParameter = {
+  name: "q",
+  in: "query",
+  description:
+    "Tìm literal theo tên/địa điểm (người đăng ký: tên/email/mã vé), tối đa 100 ký tự.",
+  schema: { type: "string", maxLength: 100 },
+};
 const paginationParameters = (defaultLimit: number, maxLimit: number) => [
   {
     name: "page",
@@ -169,6 +176,119 @@ export const openApiSpec = {
     },
   ],
   paths: {
+    "/api/admin/dashboard": {
+      get: {
+        ...protectedOperation(
+          "Admin Events",
+          "Dashboard overview",
+          "Admin. Counts toàn bộ dữ liệu; active registration gồm confirmed và checked_in. dailyActivity gồm đúng 14 ngày lịch Việt Nam đến hôm nay: registrations tính mọi lượt tạo kể cả vé đã hủy, checkins theo checked_in_at; ngày trống trả 0, không tính timestamp tương lai. Danh sách next/draft tối đa 5 mỗi loại.",
+        ),
+        responses: {
+          "200": response("Dashboard", "Tổng quan và thời điểm tải"),
+          ...errors({ 401: ["UNAUTHENTICATED"], 403: ["FORBIDDEN"] }),
+        },
+      },
+    },
+    "/api/admin/events/{id}/staff": {
+      get: {
+        ...protectedOperation(
+          "Admin Staff",
+          "List event assignments",
+          "Admin. Một sự kiện có nhiều Staff; không trả thông tin credential.",
+        ),
+        parameters: [eventIdParameter],
+        responses: {
+          "200": response("AssignedStaffList", "Staff đã được giao"),
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+          }),
+        },
+      },
+      post: {
+        ...protectedOperation(
+          "Admin Staff",
+          "Assign a Staff member",
+          "Admin. Thêm một cặp phân công; không thay thế các Staff khác. Tạo tài khoản không tự cấp quyền mọi event.",
+        ),
+        parameters: [eventIdParameter],
+        requestBody: request("AssignStaffInput", { staffId: "staff-id" }),
+        responses: {
+          "201": response("AssignmentResult", "Phân công mới"),
+          "200": response("AssignmentResult", "Đã được phân công, idempotent"),
+          ...errors({
+            400: ["INVALID_JSON", "VALIDATION_ERROR"],
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+          }),
+        },
+      },
+    },
+    "/api/admin/events/{id}/staff/{staffId}": {
+      delete: {
+        ...protectedOperation(
+          "Admin Staff",
+          "Remove one assignment",
+          "Admin. Gỡ một cặp; không xóa Staff, các phân công khác hoặc audit. Cặp đã vắng vẫn trả 204 nếu sự kiện còn hoạt động. Sự kiện đã xoá trả 409, kể cả khi xoá đồng thời với thao tác gỡ.",
+        ),
+        parameters: [
+          eventIdParameter,
+          {
+            name: "staffId",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "204": { description: "Phân công đã vắng" },
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+            409: ["CONFLICT"],
+          }),
+        },
+      },
+    },
+    "/api/staff/events": {
+      get: {
+        ...protectedOperation(
+          "Check-in",
+          "List assigned events",
+          "Staff: chỉ published event được giao. Admin: mọi published event. Không trả PII người tham dự.",
+        ),
+        parameters: [searchParameter, ...paginationParameters(10, 50)],
+        responses: {
+          "200": response("StaffEventList", "Danh sách có phân trang"),
+          ...errors({
+            400: ["VALIDATION_ERROR"],
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+          }),
+        },
+      },
+    },
+    "/api/staff/events/{id}": {
+      get: {
+        ...protectedOperation(
+          "Check-in",
+          "Get assigned event",
+          "Kiểm tra quyền hiện tại. Phân công bị gỡ trả 403; event không published trả 404.",
+        ),
+        parameters: [eventIdParameter],
+        responses: {
+          "200": response("StaffEvent", "Ngữ cảnh scanner và counts nhỏ"),
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+          }),
+        },
+      },
+    },
     "/api/": {
       get: {
         tags: ["Health"],
@@ -199,7 +319,19 @@ export const openApiSpec = {
         summary: "List published events",
         security: [],
         description: "Danh sách sự kiện đã công bố, có phân trang.",
-        parameters: paginationParameters(10, 50),
+        parameters: [
+          searchParameter,
+          {
+            name: "time",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all", "upcoming", "ongoing", "past"],
+              default: "all",
+            },
+          },
+          ...paginationParameters(10, 50),
+        ],
         responses: {
           "200": response("EventList", "Danh sách public, có thể rỗng"),
           ...errors({ 400: ["VALIDATION_ERROR"] }),
@@ -304,7 +436,7 @@ export const openApiSpec = {
         ...protectedOperation(
           "Check-in",
           "Check in a ticket",
-          "Staff hoặc admin. Vé phải đúng sự kiện và chỉ được check-in một lần.",
+          "Staff cần phân công hiện tại cho event; Admin được bypass. Quyền được kiểm tra trước tra vé và trong atomic UPDATE. Vé đúng sự kiện published và chỉ check-in một lần.",
         ),
         requestBody: request("CheckinInput", {
           eventId: "evt_cloud_2026",
@@ -333,9 +465,10 @@ export const openApiSpec = {
         ...protectedOperation(
           "Admin Events",
           "List all events",
-          "Admin. Danh sách sự kiện ở mọi trạng thái.",
+          "Admin. Mặc định bỏ qua sự kiện đã xoá; dùng status=deleted để xem lịch sử.",
         ),
         parameters: [
+          searchParameter,
           {
             name: "status",
             in: "query",
@@ -343,7 +476,14 @@ export const openApiSpec = {
             schema: {
               type: "string",
               default: "all",
-              enum: ["all", "draft", "published", "completed", "cancelled"],
+              enum: [
+                "all",
+                "draft",
+                "published",
+                "completed",
+                "cancelled",
+                "deleted",
+              ],
             },
           },
           ...paginationParameters(10, 50),
@@ -364,11 +504,10 @@ export const openApiSpec = {
         ...protectedOperation(
           "Admin Events",
           "Create event",
-          "Admin. Tạo sự kiện draft; dùng PATCH để publish.",
+          "Admin. Tạo draft mặc định hoặc gửi status=published để công bố ngay. Không nhận trạng thái kết thúc khi tạo. Backend tự sinh slug khi bỏ trống; đổi title giữ nguyên slug. Có thể gửi slug explicit để tương thích client cũ.",
         ),
         requestBody: request("CreateEventInput", {
           title: "New local event",
-          slug: "new-local-event",
           location: "Hall A",
           startTime: 1800000000000,
           endTime: 1800007200000,
@@ -386,6 +525,22 @@ export const openApiSpec = {
       },
     },
     "/api/admin/events/{id}": {
+      delete: {
+        ...protectedOperation(
+          "Admin Events",
+          "Delete event",
+          "Admin. Xoá mềm, ngừng đăng ký/check-in và giữ lịch sử. Gọi lại không đổi thời điểm xoá.",
+        ),
+        parameters: [eventIdParameter],
+        responses: {
+          "200": response("AdminEvent", "Sự kiện đã xoá, có deletedAt."),
+          ...errors({
+            401: ["UNAUTHENTICATED"],
+            403: ["FORBIDDEN"],
+            404: ["NOT_FOUND"],
+          }),
+        },
+      },
       get: {
         ...protectedOperation(
           "Admin Events",
@@ -429,7 +584,20 @@ export const openApiSpec = {
           "List registrations",
           "Admin. Danh sách vé có phân trang.",
         ),
-        parameters: [eventIdParameter, ...paginationParameters(20, 100)],
+        parameters: [
+          eventIdParameter,
+          searchParameter,
+          {
+            name: "status",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all", "confirmed", "checked_in", "cancelled"],
+              default: "all",
+            },
+          },
+          ...paginationParameters(20, 100),
+        ],
         responses: {
           "200": response(
             "RegistrationList",

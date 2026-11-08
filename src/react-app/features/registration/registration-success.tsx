@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+import { NavigationPrompt } from "@/components/navigation-prompt";
 import { useEffect, useRef, useState } from "react";
 import {
   RiCheckLine,
@@ -95,6 +97,7 @@ export function RegistrationSuccess({
       aria-labelledby="registration-success-heading"
       className="mx-auto flex w-full max-w-2xl flex-col gap-7 pb-14"
     >
+      <NavigationPrompt when={!saved} receipt />
       <div className="flex flex-col items-start gap-4">
         <Badge>
           <RiCheckLine aria-hidden="true" />
@@ -112,7 +115,13 @@ export function RegistrationSuccess({
           Lưu link vé ngay bên dưới để giữ thông tin truy cập vé của bạn.
         </p>
       </div>
-      <Card>
+      <Card className="overflow-hidden border-primary/20 pt-0">
+        <div className="flex items-center justify-between gap-4 bg-primary px-6 py-4 text-primary-foreground">
+          <span className="text-xs font-semibold tracking-widest">
+            EDGE EVENT / ĐÃ GIỮ CHỖ
+          </span>
+          <RiCheckLine aria-hidden="true" className="size-5" />
+        </div>
         <CardHeader>
           <CardTitle>
             <h2 className="break-words">{receipt.eventTitle}</h2>
@@ -151,8 +160,8 @@ export function RegistrationSuccess({
             size="lg"
             nativeButton={false}
             render={
-              <a
-                href={ticketLink}
+              <Link
+                to={ticketLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 referrerPolicy="no-referrer"
@@ -203,16 +212,15 @@ export function RegistrationSuccess({
             </Button>
           )}
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Mở vé QR để xuất trình tại điểm check-in hoặc tải ảnh PNG. Hãy lưu
-            link để mở lại vé; bạn không cần đăng ký thêm lần nữa. Hệ thống chưa
-            cung cấp trạng thái gửi email, vì vậy bạn cần tự lưu link này.
+            Mở vé để xuất trình QR tại điểm check-in. Hãy lưu link để mở lại vé
+            khi cần.
           </p>
         </CardContent>
         <CardFooter>
           <Button
             variant="outline"
             nativeButton={false}
-            render={<a href={backUrl} />}
+            render={<Link to={backUrl} />}
           >
             Quay lại sự kiện
           </Button>

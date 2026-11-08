@@ -45,6 +45,7 @@ ticketRoutes.get("/:ticketCode", async (c) => {
         startTime: events.startTime,
         endTime: events.endTime,
         status: events.status,
+        deletedAt: events.deletedAt,
       },
     })
     .from(registrations)

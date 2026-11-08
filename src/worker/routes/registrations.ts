@@ -32,12 +32,12 @@ async function registrationUnavailableResponse(
     .where(eq(events.id, eventId))
     .limit(1);
 
-  if (eventRow.length === 0) {
+  if (eventRow.length === 0 || eventRow[0].deletedAt !== null) {
     return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");
   }
 
   const event = eventRow[0];
-  if (event.status !== "published") {
+  if (event.status !== "published" || event.endTime <= Date.now()) {
     return apiError(
       c,
       400,
@@ -72,6 +72,8 @@ registrationRoutes.post("/:id/register", async (c) => {
             SELECT 1 FROM events
             WHERE id = ?
               AND status = 'published'
+              AND deleted_at IS NULL
+              AND end_time > ?
               AND current_registrations < max_capacity
           )`,
       ).bind(
@@ -85,12 +87,14 @@ registrationRoutes.post("/:id/register", async (c) => {
         now,
         now,
         eventId,
+        now,
       ),
       c.env.DB.prepare(
         `UPDATE events
           SET current_registrations = current_registrations + 1, updated_at = ?
           WHERE id = ?
             AND status = 'published'
+            AND deleted_at IS NULL
             AND current_registrations < max_capacity
             AND EXISTS (
               SELECT 1 FROM registrations WHERE id = ?
@@ -123,7 +127,12 @@ registrationRoutes.post("/:id/register", async (c) => {
   }
 
   const eventInfo = await db
-    .select({ title: events.title, startTime: events.startTime })
+    .select({
+      title: events.title,
+      startTime: events.startTime,
+      endTime: events.endTime,
+      location: events.location,
+    })
     .from(events)
     .where(eq(events.id, eventId))
     .limit(1);
@@ -140,6 +149,8 @@ registrationRoutes.post("/:id/register", async (c) => {
       ticketCode,
       claimUrl,
       startTime,
+      endTime: eventInfo[0]?.endTime,
+      location: eventInfo[0]?.location,
     },
     c.env.BREVO_API_KEY,
     c.env.BREVO_FROM_EMAIL,

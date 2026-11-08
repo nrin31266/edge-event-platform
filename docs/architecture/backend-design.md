@@ -388,29 +388,10 @@ export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 #### File: `src/shared/schemas/event.ts`
 
-```typescript
-import { z } from "zod";
-
-export const createEventSchema = z
-  .object({
-    title: z.string().min(3, "Tiêu đề tối thiểu 3 ký tự").max(100),
-    slug: z
-      .string()
-      .min(3)
-      .regex(/^[a-z0-9-]+$/, "Slug chỉ chứa chữ thường, số và dấu gạch ngang"),
-    description: z.string().optional(),
-    location: z.string().min(1, "Địa điểm không được để trống"),
-    startTime: z.number().int().positive("Thời gian bắt đầu không hợp lệ"),
-    endTime: z.number().int().positive("Thời gian kết thúc không hợp lệ"),
-    maxCapacity: z.number().int().min(1, "Sức chứa tối thiểu là 1"),
-  })
-  .refine((data) => data.endTime > data.startTime, {
-    message: "Thời gian kết thúc phải sau thời gian bắt đầu",
-    path: ["endTime"],
-  });
-
-export type CreateEventInput = z.infer<typeof createEventSchema>;
-```
+[Shared event schemas](../../src/shared/schemas/event.ts) own create/update input
+constraints. Create requires title, location, start/end timestamps and capacity;
+slug is optional and imageUrl is optional/nullable. See the Admin event contract
+below for slug generation and the shared cover policy.
 
 #### File: `src/shared/schemas/registration.ts`
 
@@ -596,7 +577,7 @@ trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được
 #### [PUBLIC] `GET /api/events`
 
 - **Mô tả:** Lấy danh sách sự kiện mở đăng ký (`status = 'published'`).
-- **Query:** `?page=1&limit=10`
+- **Query:** `?page=1&limit=10&q=...&time=all|upcoming|ongoing|past`. `q` tìm literal tên/địa điểm (trim, tối đa 100 ký tự). Lọc trước khi đếm/phân trang bằng `instr(lower(column), lower(q))`; `%`, `_`, `\` là ký tự thường và mọi giá trị được bind. Giữ hành vi phân biệt hoa/thường của SQLite: không phân biệt ASCII, phân biệt ký tự ngoài ASCII. Không tạo pattern `LIKE` để tránh [giới hạn 50 byte của D1](https://developers.cloudflare.com/d1/platform/limits/). Filter không hợp lệ trả `400`. Mặc định giữ thứ tự start giảm dần; upcoming/ongoing tăng dần.
 - **Response (200 OK):**
 
 ```json
@@ -639,9 +620,16 @@ trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được
 - **Thuật toán:** Chuẩn hóa input, sinh mã vé và opaque token, lưu SHA-256 của
   token. Tạo registration và tăng capacity trong cùng một D1 batch transaction;
   xem [quy tắc nguyên tử](database-schema.md#41-đảm-bảo-tính-nguyên-tử-khi-giữ-chỗ-và-tạo-đăng-ký).
-  Event không tồn tại trả `404`, không `published` trả `400`, hết chỗ hoặc trùng
+  Event không tồn tại trả `404`, không `published` hoặc `endTime <= now` trả
+  `400 EVENT_NOT_OPEN` (điều kiện kiểm tra ngay trong INSERT), hết chỗ hoặc trùng
   active email trả `409`. Email được gửi sau khi transaction commit; các giá trị
-  người dùng được escape trước khi nội suy HTML.
+  người dùng được escape trước khi nội suy HTML. Email có cả HTML inline/table và
+  plain text, lịch bắt đầu–kết thúc theo giờ Việt Nam, địa điểm, mã vé, CTA và link
+  dự phòng. Email dùng màu, card và nhận diện như app; font Raleway tùy chọn tải
+  từ `/fonts/` cùng origin của claim URL, không kèm token hay credential. Client
+  chặn web font dùng Arial/Helvetica. Không nhúng QR, ảnh/asset bên thứ ba hay
+  tracking. Trang xác nhận không
+  khẳng định email đã giao vì response đăng ký không cung cấp trạng thái giao.
 
 - **Response (201 Created):**
 
@@ -688,14 +676,24 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 #### [ADMIN] `GET /api/admin/events`
 
-- **Mô tả:** Xem danh sách tất cả các sự kiện trong hệ thống (bao gồm cả `draft`, `published`, `completed`, `cancelled`).
-- **Query params:** `?status=all|draft|published|completed|cancelled&page=1&limit=10`.
+- **Mô tả:** Xem sự kiện chưa xoá ở mọi trạng thái. Dùng `status=deleted` để tra cứu sự kiện đã xoá.
+- **Query params:** `?status=all|draft|published|completed|cancelled|deleted&page=1&limit=10&q=...`. Tìm literal tên/địa điểm; status hoặc q không hợp lệ trả `400`.
 - **Response:** Trả về danh sách sự kiện kèm thông tin phân trang chuẩn `{ events: [...], pagination: { ... } }`.
 
 #### [ADMIN] `POST /api/admin/events`
 
-- **Mô tả:** Tạo sự kiện mới (trạng thái ban đầu là `draft`).
-- **Request Body:** Khớp với `createEventSchema`.
+- **Mô tả:** Tạo sự kiện mới. `status` tùy chọn: `draft` (mặc định) hoặc
+  `published` để công bố và mở đăng ký ngay. Trạng thái được ghi trong cùng một
+  INSERT; không cần PATCH sau khi tạo. `completed`/`cancelled` hoặc giá trị khác
+  trả `400 VALIDATION_ERROR` trước khi ghi dữ liệu.
+- **Request Body:** Khớp với `createEventSchema`. `slug` có thể bỏ qua: backend trim
+  tên, bỏ dấu tiếng Việt/đ/Đ, tạo kebab-case (fallback `su-kien`), thêm 12 ký tự
+  UUID ngẫu nhiên. UNIQUE là trọng tài; tối đa 3 lượt chỉ retry lỗi trùng slug
+  tự sinh. Slug explicit của client cũ được giữ; explicit trùng trả `409`.
+  Lỗi DB khác vẫn là `500`, không bị đổi thành conflict.
+- **Ảnh bìa:** `imageUrl` tùy chọn/null, HTTPS tối đa 2048 ký tự, không credential.
+  PATCH `null` để xóa. Server chỉ lưu, không fetch/proxy. Public/Admin DTO trả
+  `imageUrl`; dữ liệu cũ là null. Browser dùng no-referrer và fallback khi ảnh lỗi.
 
 #### [ADMIN] `GET /api/admin/events/:id`
 
@@ -704,16 +702,28 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 #### [ADMIN] `PATCH /api/admin/events/:id`
 
 - **Mô tả:** Cập nhật thông tin sự kiện hoặc thay đổi trạng thái sự kiện (Ví dụ: từ `draft` sang `published`).
-- **Request Body:** Khớp với `updateEventSchema`.
+- **Request Body:** Khớp với `updateEventSchema`. Đổi title không tự đổi slug/link. PATCH slug explicit vẫn tương thích; UI không yêu cầu nhập slug.
 - **Trạng thái cuối:** Event đã `cancelled` hoặc `completed` không được chuyển
   sang trạng thái khác, kể cả đi vòng qua `draft`.
 - **Cập nhật đồng thời:** UPDATE kiểm tra trạng thái đã đọc trong cùng câu lệnh
   ghi; nếu trạng thái đã đổi thì trả `409` và yêu cầu tải lại. Response lấy từ
   `RETURNING` của chính UPDATE. CHECK thời gian trả `400`, CHECK sức chứa trả `409`.
 
+#### [ADMIN] `DELETE /api/admin/events/:id`
+
+- Soft delete sets `deletedAt` (Unix ms), preserves lifecycle status, registrations,
+  assignments and audit logs. Repeated deletion returns the same event (`200`);
+  an unknown ID returns `404`. No restore endpoint is provided.
+- Public/Staff lists and event access exclude deleted events. Registration and
+  check-in writes atomically require `deleted_at IS NULL`. Editing and changing
+  assignments are blocked. Admin detail, registrations and analytics remain
+  available; claimed tickets show the removed event without an active QR.
+- Dashboard totals exclude deleted events and their registrations. The separate
+  deleted filter is not a replacement for the `cancelled` lifecycle status.
+
 #### [ADMIN] `GET /api/admin/events/:id/registrations`
 
-- **Mô tả:** Xem danh sách vé người tham gia của sự kiện (hỗ trợ phân trang).
+- **Mô tả:** Xem danh sách vé người tham gia của sự kiện. Có `page`, `limit`, `q` (tên/email/mã vé, literal tối đa 100 ký tự) và `status=all|confirmed|checked_in|cancelled`. Filter trước count/pagination; filter sai trả `400`.
 - **Response:** `{ registrations: [...], pagination: { ... } }`.
 
 #### [ADMIN] `GET /api/admin/events/:id/analytics`
@@ -729,12 +739,46 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
 
 ---
 
+### Dashboard, phân công và không gian Staff
+
+- **Admin GET `/api/admin/dashboard`:** `summary` gồm totalEvents,
+  totalRegistrations (confirmed + checked_in), totalCheckedIn, totalStaff;
+  `statusCounts` gồm đủ bốn trạng thái (kể cả 0). `upcoming` tối đa 5 published
+  event chưa hết giờ, start tăng dần; `drafts` tối đa 5, updated giảm dần.
+  `generatedAt` là thời điểm tạo response. Totals trên toàn dataset, không join
+  làm nhân counts và không gọi analytics cho từng event. Đây là snapshot gần
+  thời điểm tải; các truy vấn danh sách và tổng không phải một giao dịch realtime.
+  `dailyActivity` luôn gồm 14 ngày liên tiếp, từ 13 ngày trước đến hôm nay theo
+  UTC+7, tăng dần và điền 0 cho ngày trống. Mỗi dòng có `day` (epoch ms đầu ngày
+  Việt Nam), `registrations` (tạo mới, gồm cả vé sau đó hủy), `checkins` (vé
+  checked_in, nhóm theo checked_in_at). Chỉ đếm timestamp đến `generatedAt`;
+  không tính dữ liệu tương lai. Tổng quan hiển thị hai biểu đồ hoạt động cùng
+  thang đo và biểu đồ số sự kiện theo trạng thái, kèm bảng dữ liệu truy cập được.
+- **Admin GET `/api/admin/events/:id/staff`:** array id/name/email/assignedAt;
+  event thiếu trả 404, không credential/session/token.
+- **Admin POST cùng path:** `{staffId}` phải là Staff thật và event tồn tại;
+  assignedBy lấy từ session. 201 nếu mới/200 nếu đã có cặp. Nhiều–nhiều,
+  thêm một người không thay roster; UNIQUE pair bảo vệ thao tác đồng thời.
+- **Admin DELETE `/api/admin/events/:id/staff/:staffId`:** 204 idempotent,
+  chỉ gỡ cặp, không xóa tài khoản hoặc lịch sử check-in. Gỡ và kiểm tra trạng thái
+  sự kiện trong cùng D1 batch: thiếu sự kiện trả 404; đã xoá trả 409, kể cả khi
+  xoá đồng thời. Cặp đã vắng ở sự kiện chưa xoá vẫn trả 204.
+- **Staff/Admin GET `/api/staff/events`:** q/page/limit, Staff chỉ thấy published
+  được giao; Admin thấy mọi published. DTO chỉ id/title/slug/location/startTime/
+  endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII người dự.
+- **Staff/Admin GET `/api/staff/events/:id`:** cùng DTO; không published/thiếu
+  trả 404, không được giao trả 403. Không dùng endpoint public để suy ra quyền.
+
+Staff hiện hữu phải được Admin phân công trước khi dùng scanner. Migration không
+ngầm cấp quyền toàn cục và không xóa audit cũ. Swagger/OpenAPI phản ánh các route này.
+
 ### 4.6 Endpoint Soát vé và Audit nguyên tử
 
 #### [STAFF / ADMIN] `POST /api/check-in`
 
 - **Mô tả:** Nhân viên quét mã QR tại cổng sự kiện để check-in và ghi log kiểm toán.
 - **Bảo mật:** Yêu cầu quyền `admin` hoặc `staff`. Bắt buộc gửi kèm Cookie phiên `better-auth.session_token` hoặc Header `Authorization: Bearer <session_token>`.
+- **Phân công:** Staff phải có cặp event_staff hiện tại; kiểm tra trước khi tra vé và trong UPDATE. Admin bypass. Quyền bị gỡ trả 403 trước diagnostic lookup; không tiêu thụ vé hay ghi success log.
 - **Payload:** `{ rawToken: string, eventId: string }`
   _(Định danh `staffId` được trích xuất an toàn từ `c.get("user").id`, không nhận từ client để bảo đảm tính toàn vẹn của nhật ký kiểm toán)._
 - **Thuật toán:**
@@ -746,6 +790,8 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
      SET status = 'checked_in', checked_in_at = ?, checked_in_by = ?, updated_at = ?
      WHERE qr_token_hash = ? AND status = 'confirmed' AND checked_in_at IS NULL
        AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
+       AND (? = 'admin' OR EXISTS (SELECT 1 FROM event_staff
+         WHERE event_staff.event_id = registrations.event_id AND event_staff.staff_id = ?))
      RETURNING ticket_code AS ticketCode, attendee_name AS attendeeName;
      ```
 

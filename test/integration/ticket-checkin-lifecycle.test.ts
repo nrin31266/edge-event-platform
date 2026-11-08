@@ -37,6 +37,14 @@ async function seedStaffSession() {
     ).bind(`ses_${staffId}`, staffId, token, now + 86_400_000, now, now),
   ]);
 
+  for (const eventId of eventIds) {
+    await env.DB.prepare(
+      "INSERT INTO event_staff (event_id,staff_id,assigned_at) VALUES (?,?,?)",
+    )
+      .bind(eventId, staffId, now)
+      .run();
+  }
+
   return token;
 }
 
@@ -172,9 +180,9 @@ describe("check-in", () => {
     const ticket = await seedTicketFixture();
     const staffToken = await seedStaffSession();
     const response = await scan(staffToken, "evt_missing", ticket.rawToken);
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(403);
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "NOT_FOUND" },
+      error: { code: "FORBIDDEN" },
     });
   });
 

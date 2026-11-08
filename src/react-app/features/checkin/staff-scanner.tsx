@@ -1,3 +1,4 @@
+import { RiCameraLine, RiCameraOffLine, RiQrScan2Line } from "@remixicon/react";
 import {
   lazy,
   Suspense,
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { postJson, RequestError } from "./api";
 import { CheckinFeedback, type ScanFeedback } from "./checkin-feedback";
 import { parseScan } from "./scan";
+import { z } from "zod";
 
 const CameraScanner = lazy(() =>
   import("./camera-scanner").then((module) => ({
@@ -20,10 +22,25 @@ const CameraScanner = lazy(() =>
   })),
 );
 
-type CheckinResult = { ticketCode: string; attendeeName: string };
+const checkinResultSchema = z.object({
+  ticketCode: z.string().min(1),
+  attendeeName: z.string(),
+  checkedInAt: z.number().int(),
+});
 
-export function StaffScanner({ onExpired }: { onExpired: () => void }) {
-  const [eventId, setEventId] = useState("");
+export function StaffScanner({
+  eventId,
+  onExpired,
+  onForbidden,
+  onSuccess,
+  canScan,
+}: {
+  eventId: string;
+  onExpired: () => void;
+  onForbidden?: () => void;
+  onSuccess?: () => void;
+  canScan: () => boolean;
+}) {
   const [payload, setPayload] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
   const [result, setResult] = useState<ScanFeedback | null>(null);
@@ -31,27 +48,37 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
   const lifecycle = useRef({ active: false });
   const pending = result?.kind === "pending";
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each event owns a separate scan lifecycle.
   useEffect(() => {
     const lifetime = { active: true };
     lifecycle.current = lifetime;
     inFlight.current = false;
+    setCameraOpen(false);
+    setPayload("");
+    setResult(null);
+    const hide = () => {
+      if (document.visibilityState === "hidden") setCameraOpen(false);
+    };
+    document.addEventListener("visibilitychange", hide);
     return () => {
       lifetime.active = false;
+      document.removeEventListener("visibilitychange", hide);
     };
-  }, []);
+  }, [eventId]);
 
   const submit = useCallback(
     async (raw: string) => {
       // Capture this mount's lifetime, including across Strict Mode effect restarts.
       const lifetime = lifecycle.current;
-      if (!lifetime.active || inFlight.current) return;
+      if (!lifetime.active || inFlight.current || !canScan()) return;
       setCameraOpen(false);
       setPayload("");
       const scan = parseScan(eventId, raw);
       if (!scan) {
         setResult({
           kind: "error",
-          message: "Hãy nhập mã sự kiện và quét hoặc nhập mã QR hợp lệ của vé.",
+          message:
+            "Mã QR chưa hợp lệ. Hãy quét QR trên vé hoặc nhập đầy đủ mã.",
         });
         return;
       }
@@ -59,19 +86,31 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
       inFlight.current = true;
       setResult({ kind: "pending" });
       try {
-        const response = await postJson<CheckinResult>("/api/check-in", scan);
+        const response = checkinResultSchema.parse(
+          await postJson<unknown>("/api/check-in", scan),
+        );
         if (!lifetime.active) return;
         setResult({ kind: "success", ...response });
+        onSuccess?.();
       } catch (error) {
         if (!lifetime.active) return;
         if (error instanceof RequestError && error.status === 401) {
           onExpired();
           return;
         }
+        if (error instanceof RequestError && error.status === 403) {
+          setCameraOpen(false);
+          onForbidden?.();
+        }
+        const unknown =
+          !(error instanceof RequestError) ||
+          error.status >= 500 ||
+          error.status === 408;
         setResult({
-          kind: "error",
-          message:
-            error instanceof RequestError
+          kind: unknown ? "unknown" : "error",
+          message: unknown
+            ? "Máy chủ có thể đã ghi nhận vé nhưng phản hồi bị gián đoạn. Không tự gửi lại; kiểm tra trạng thái vé hoặc xác nhận với Admin trước khi quét lại."
+            : error instanceof RequestError
               ? error.message
               : "Không thể kết nối máy chủ. Hãy thử lại.",
         });
@@ -79,7 +118,7 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
         if (lifetime.active) inFlight.current = false;
       }
     },
-    [eventId, onExpired],
+    [eventId, onExpired, onForbidden, onSuccess, canScan],
   );
 
   function submitManual(event: FormEvent<HTMLFormElement>) {
@@ -89,28 +128,21 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Field>
-        <FieldLabel htmlFor="event-id">Mã sự kiện</FieldLabel>
-        <Input
-          id="event-id"
-          placeholder="evt_…"
-          value={eventId}
-          onChange={(event) => {
-            setEventId(event.target.value);
-            setResult(null);
-          }}
-          disabled={cameraOpen || pending}
-        />
-      </Field>
       <Button
         type="button"
         variant={cameraOpen ? "outline" : "default"}
-        disabled={!eventId.trim() || pending}
+        disabled={!eventId.trim() || pending || !canScan()}
         onClick={() => {
+          if (!canScan()) return;
           setResult(null);
           setCameraOpen(!cameraOpen);
         }}
       >
+        {cameraOpen ? (
+          <RiCameraOffLine aria-hidden="true" data-icon="inline-start" />
+        ) : (
+          <RiCameraLine aria-hidden="true" data-icon="inline-start" />
+        )}
         {cameraOpen ? "Tắt camera" : result ? "Quét lại" : "Mở camera"}
       </Button>
       {cameraOpen && (
@@ -125,6 +157,8 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
             <FieldLabel htmlFor="manual-token">Nhập mã QR thủ công</FieldLabel>
             <Input
               id="manual-token"
+              name="qrToken"
+              spellCheck={false}
               type="password"
               autoComplete="off"
               value={payload}
@@ -136,9 +170,14 @@ export function StaffScanner({ onExpired }: { onExpired: () => void }) {
             variant="outline"
             type="submit"
             disabled={
-              pending || cameraOpen || !eventId.trim() || !payload.trim()
+              pending ||
+              cameraOpen ||
+              !eventId.trim() ||
+              !payload.trim() ||
+              !canScan()
             }
           >
+            <RiQrScan2Line aria-hidden="true" data-icon="inline-start" />
             Xác thực mã nhập
           </Button>
         </FieldGroup>

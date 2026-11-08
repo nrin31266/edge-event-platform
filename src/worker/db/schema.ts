@@ -99,6 +99,8 @@ export const events = sqliteTable(
     title: text("title").notNull(),
     slug: text("slug").notNull().unique(),
     description: text("description"),
+    imageUrl: text("image_url"),
+    deletedAt: integer("deleted_at"),
     location: text("location").notNull(),
     startTime: integer("start_time").notNull(),
     endTime: integer("end_time").notNull(),
@@ -117,6 +119,11 @@ export const events = sqliteTable(
   },
   (table) => [
     index("idx_events_status_start_time").on(table.status, table.startTime),
+    index("idx_events_deleted_status_start").on(
+      table.deletedAt,
+      table.status,
+      table.startTime,
+    ),
     check(
       "check_capacity_limit",
       sql`${table.currentRegistrations} <= ${table.maxCapacity}`,
@@ -137,6 +144,26 @@ export const events = sqliteTable(
 // ==========================================
 // 6. registrations (Đăng ký & Vé)
 // ==========================================
+export const eventStaff = sqliteTable(
+  "event_staff",
+  {
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    staffId: text("staff_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    assignedBy: text("assigned_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    assignedAt: integer("assigned_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("idx_event_staff_pair").on(table.eventId, table.staffId),
+    index("idx_event_staff_staff_event").on(table.staffId, table.eventId),
+  ],
+);
+
 export const registrations = sqliteTable(
   "registrations",
   {

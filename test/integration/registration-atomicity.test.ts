@@ -273,6 +273,7 @@ describe("atomic registration", () => {
       event: {
         id: eventId,
         title: "Atomicity test event",
+        deletedAt: null,
         slug: `atomicity-${eventId}`,
         location: "Test venue",
         startTime: now + 60_000,

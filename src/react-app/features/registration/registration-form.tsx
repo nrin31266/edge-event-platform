@@ -1,5 +1,12 @@
+import { Link } from "react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { RiErrorWarningLine, RiTicketLine } from "@remixicon/react";
+import {
+  RiErrorWarningLine,
+  RiTicketLine,
+  RiUserLine,
+  RiMailLine,
+  RiPhoneLine,
+} from "@remixicon/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +25,11 @@ import {
   FieldLabel,
   FieldSet,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+} from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import type { PublicEvent } from "@/features/events/api";
 import {
@@ -31,6 +42,7 @@ import type { RegistrationReceipt } from "./api";
 const fields = [
   {
     name: "attendeeName",
+    icon: RiUserLine,
     label: "Họ tên",
     type: "text",
     autoComplete: "name",
@@ -39,6 +51,7 @@ const fields = [
   },
   {
     name: "attendeeEmail",
+    icon: RiMailLine,
     label: "Email",
     type: "email",
     autoComplete: "email",
@@ -47,6 +60,7 @@ const fields = [
   },
   {
     name: "attendeePhone",
+    icon: RiPhoneLine,
     label: "Số điện thoại",
     type: "tel",
     autoComplete: "tel",
@@ -117,7 +131,11 @@ export function RegistrationForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <RiUserLine
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
           <h2 id="registration-form-heading">Thông tin người tham dự</h2>
         </CardTitle>
         <CardDescription>
@@ -163,22 +181,31 @@ export function RegistrationForm({
                     {field.label}
                     {field.required ? " *" : " (không bắt buộc)"}
                   </FieldLabel>
-                  <Input
-                    id={`registration-${field.name}`}
-                    name={field.name}
-                    type={field.type}
-                    autoComplete={field.autoComplete}
-                    required={field.required}
-                    value={values[field.name]}
-                    aria-invalid={!!errors[field.name]}
-                    aria-describedby={`registration-${field.name}-help${errors[field.name] ? ` registration-${field.name}-error` : ""}`}
-                    onChange={(change) =>
-                      setValues((previous) => ({
-                        ...previous,
-                        [field.name]: change.target.value,
-                      }))
-                    }
-                  />
+                  <InputGroup>
+                    <InputGroupAddon>
+                      <field.icon aria-hidden="true" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      id={`registration-${field.name}`}
+                      name={field.name}
+                      type={field.type}
+                      autoComplete={field.autoComplete}
+                      spellCheck={field.name === "attendeeName"}
+                      autoCapitalize={
+                        field.type === "email" ? "none" : undefined
+                      }
+                      required={field.required}
+                      value={values[field.name]}
+                      aria-invalid={!!errors[field.name]}
+                      aria-describedby={`registration-${field.name}-help${errors[field.name] ? ` registration-${field.name}-error` : ""}`}
+                      onChange={(change) =>
+                        setValues((previous) => ({
+                          ...previous,
+                          [field.name]: change.target.value,
+                        }))
+                      }
+                    />
+                  </InputGroup>
                   <FieldDescription id={`registration-${field.name}-help`}>
                     {field.help}
                   </FieldDescription>
@@ -223,7 +250,7 @@ export function RegistrationForm({
         <Button
           variant="ghost"
           nativeButton={false}
-          render={<a href={backUrl} />}
+          render={<Link to={backUrl} />}
         >
           Quay lại sự kiện
         </Button>

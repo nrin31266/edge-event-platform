@@ -1,153 +1,233 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { WorkspaceLoading } from "@/components/workspace-loading";
+import { Link } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { loginHref } from "../admin/login-navigation";
+import { DashboardShell } from "../admin/dashboard-shell";
+import { StaffWorkspace } from "./staff-workspace";
 import { postJson, request, RequestError } from "./api";
-import { StaffScanner } from "./staff-scanner";
 
-type User = { name: string; role: string };
-type Session = { user: User } | null;
+const userSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  email: z.string().email(),
+  role: z.enum(["admin", "staff"]),
+});
+const sessionSchema = z
+  .object({
+    user: userSchema,
+    session: z.object({ expiresAt: z.iso.datetime({ offset: true }) }),
+  })
+  .nullable();
+type User = z.infer<typeof userSchema>;
 
 export default function StaffPage() {
   const [user, setUser] = useState<User>();
+  const [expiresAt, setExpiresAt] = useState(0);
   const [busy, setBusy] = useState(true);
+  const [blocked, setBlocked] = useState(true);
   const [error, setError] = useState("");
+  const revision = useRef(0);
+  const verified = useRef(false);
+  const signingOut = useRef(false);
+  const canScan = useCallback(
+    () =>
+      verified.current &&
+      !blocked &&
+      expiresAt > Date.now() &&
+      document.visibilityState !== "hidden",
+    [blocked, expiresAt],
+  );
   const onExpired = useCallback(() => {
+    verified.current = false;
+    revision.current++;
+    setBusy(false);
     setUser(undefined);
+    setExpiresAt(0);
+    setBlocked(true);
     setError("Phiên đã hết hạn. Hãy đăng nhập lại.");
+    window.location.replace(
+      loginHref(window.location.pathname + window.location.search),
+    );
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    request<Session>("/api/auth/get-session", { signal: controller.signal })
-      .then((session) => setUser(session?.user))
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setError("Không thể kiểm tra phiên đăng nhập.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setBusy(false);
-      });
-    return () => controller.abort();
-  }, []);
-
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
+  const verify = useCallback(async () => {
+    if (signingOut.current) return;
+    const current = ++revision.current;
+    verified.current = false;
+    setBlocked(true);
     setBusy(true);
-    setError("");
     try {
-      const session = await postJson<{ user: User }>(
-        "/api/auth/sign-in/email",
-        {
-          email: fields.get("email"),
-          password: fields.get("password"),
-        },
+      const session = sessionSchema.parse(
+        await request<unknown>("/api/auth/get-session"),
       );
-      setUser(session.user);
+      if (current !== revision.current) return;
+      if (session && Date.parse(session.session.expiresAt) > Date.now()) {
+        setUser(session.user);
+        setExpiresAt(Date.parse(session.session.expiresAt));
+        verified.current = true;
+        setBlocked(false);
+        setError("");
+      } else {
+        setUser(undefined);
+        setExpiresAt(0);
+        window.location.replace(
+          loginHref(window.location.pathname + window.location.search),
+        );
+      }
     } catch (cause) {
-      setError(
-        cause instanceof RequestError && cause.status === 401
-          ? "Email hoặc mật khẩu không đúng."
-          : "Không thể đăng nhập lúc này.",
-      );
+      if (current === revision.current) {
+        if (cause instanceof RequestError && cause.status === 401) {
+          onExpired();
+          return;
+        }
+        if (
+          cause instanceof z.ZodError ||
+          (cause instanceof RequestError && cause.status === 403)
+        ) {
+          setUser(undefined);
+          setExpiresAt(0);
+        }
+        setError(
+          "Không thể kiểm tra phiên đăng nhập. Tải lại để xác minh trước khi tiếp tục.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (current === revision.current) setBusy(false);
     }
-  }
-
+  }, [onExpired]);
+  useEffect(() => {
+    document.title = "Không gian Staff | Edge Event";
+    void verify();
+    const hide = () => {
+      revision.current++;
+      verified.current = false;
+      setBlocked(true);
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) void verify();
+    };
+    const visibility = () => {
+      if (document.visibilityState === "hidden") hide();
+      else void verify();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    return () => {
+      revision.current++;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+    };
+  }, [verify]);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = window.setTimeout(
+      onExpired,
+      Math.min(Math.max(0, expiresAt - Date.now()), 2147483647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, onExpired]);
   async function signOut() {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    verified.current = false;
+    revision.current++;
+    setUser(undefined);
+    setExpiresAt(0);
+    setBlocked(true);
     setBusy(true);
     setError("");
     try {
       await postJson("/api/auth/sign-out", {});
       setUser(undefined);
+      setExpiresAt(0);
+      window.location.replace("/login");
     } catch {
-      setError("Không thể đăng xuất lúc này.");
+      setError(
+        "Không thể xác nhận đăng xuất. Kiểm tra lại phiên trước khi tiếp tục.",
+      );
     } finally {
+      signingOut.current = false;
       setBusy(false);
     }
   }
-
+  if (user)
+    return (
+      <DashboardShell
+        mode="staff"
+        user={user}
+        onSignOut={signOut}
+        signingOut={busy}
+      >
+        {user.role === "admin" ? (
+          <Button
+            className="self-start"
+            variant="outline"
+            nativeButton={false}
+            render={<Link to="/admin" />}
+          >
+            Về quản trị
+          </Button>
+        ) : null}
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTitle>Chưa thể tiếp tục</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        {blocked && !busy ? (
+          <div className="flex flex-col items-start gap-4">
+            <p role="status">Bàn soát vé đang khóa.</p>
+            <Button onClick={() => void verify()} disabled={busy}>
+              Kiểm tra lại phiên
+            </Button>
+          </div>
+        ) : null}
+        <StaffWorkspace
+          key={`${user.id}:${user.role}:${window.location.pathname}`}
+          onExpired={onExpired}
+          canScan={canScan}
+        />
+      </DashboardShell>
+    );
+  if (busy) return <WorkspaceLoading />;
   return (
     <main
       lang="vi"
-      className="mx-auto flex min-h-svh max-w-xl items-start p-4 sm:p-8"
+      className="mx-auto flex min-h-svh max-w-md flex-col items-start justify-center gap-5 px-5"
     >
-      <Card className="w-full">
-        <CardHeader>
-          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Edge Event Platform
-          </p>
-          <CardTitle>
-            <h1 className="text-2xl">Soát vé tại cổng</h1>
-          </CardTitle>
-          <CardDescription>
-            {user
-              ? `${user.name} · ${user.role}`
-              : "Đăng nhập bằng tài khoản Staff hoặc Admin."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          {user ? (
-            <>
-              {user.role === "staff" || user.role === "admin" ? (
-                <StaffScanner onExpired={onExpired} />
-              ) : (
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    Tài khoản không có quyền soát vé.
-                  </AlertDescription>
-                </Alert>
-              )}
-              <Button variant="ghost" disabled={busy} onClick={signOut}>
-                Đăng xuất
-              </Button>
-            </>
-          ) : (
-            <form onSubmit={signIn}>
-              <FieldGroup className="gap-4">
-                <Field>
-                  <FieldLabel htmlFor="staff-email">Email</FieldLabel>
-                  <Input
-                    id="staff-email"
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="staff-password">Mật khẩu</FieldLabel>
-                  <Input
-                    id="staff-password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                </Field>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "Đang xử lý…" : "Đăng nhập"}
-                </Button>
-              </FieldGroup>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+      <h1 className="text-2xl font-semibold">
+        {busy
+          ? "Đang kiểm tra phiên đăng nhập…"
+          : "Đăng nhập để mở không gian Staff"}
+      </h1>
+      {error ? (
+        <Alert variant="destructive">
+          <AlertTitle>Chưa thể tiếp tục</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {!busy ? (
+        <>
+          <Button onClick={() => void verify()}>Kiểm tra lại phiên</Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={
+              <Link
+                to={loginHref(
+                  window.location.pathname + window.location.search,
+                )}
+              />
+            }
+          >
+            Đăng nhập lại
+          </Button>
+        </>
+      ) : null}
     </main>
   );
 }

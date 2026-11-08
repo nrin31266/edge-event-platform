@@ -43,6 +43,7 @@ type PaginationLinkProps = {
 
 function PaginationLink({
   className,
+  href = "#",
   isActive,
   size = "icon",
   ...props
@@ -54,7 +55,8 @@ function PaginationLink({
       className={cn(className)}
       nativeButton={false}
       render={
-        <a
+        <Link
+          to={href}
           aria-current={isActive ? "page" : undefined}
           data-slot="pagination-link"
           data-active={isActive}
@@ -130,3 +132,4 @@ export {
   PaginationNext,
   PaginationPrevious,
 };
+import { Link } from "react-router";

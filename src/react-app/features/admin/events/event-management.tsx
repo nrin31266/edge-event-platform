@@ -1,12 +1,16 @@
+import { RiCalendarEventLine } from "@remixicon/react";
+import { useLocation } from "react-router";
 import { AdminEventList } from "./event-list";
 import { AdminEventDetail } from "./event-detail";
-import { AdminRegistrations } from "./registrations-page";
 import { AdminEventForm } from "./event-form";
-import { AdminHeading } from "./event-ui";
+import { AdminHeading } from "../admin-ui";
 import { parseAdminEventRoute } from "./navigation";
 
 export function EventManagement() {
-  const route = parseAdminEventRoute(new URL(window.location.href));
+  const location = useLocation();
+  const route = parseAdminEventRoute(
+    new URL(location.pathname + location.search, window.location.origin),
+  );
   if (!route) return null;
   if (route.kind === "list")
     return <AdminEventList page={route.page} status={route.status} />;
@@ -15,12 +19,18 @@ export function EventManagement() {
       <>
         <AdminHeading
           title="Tạo sự kiện"
-          description="Lên lịch, chọn địa điểm và chuẩn bị bản nháp cho sự kiện tiếp theo."
+          icon={RiCalendarEventLine}
+          description="Điền thông tin, xem trước rồi lưu bản nháp hoặc công bố ngay."
         />
         <AdminEventForm />
       </>
     );
-  if (route.kind === "registrations")
-    return <AdminRegistrations id={route.id} page={route.page} />;
-  return <AdminEventDetail id={route.id} edit={route.kind === "edit"} />;
+  return (
+    <AdminEventDetail
+      key={route.id}
+      id={route.id}
+      tab={route.kind}
+      page={route.kind === "registrations" ? route.page : 1}
+    />
+  );
 }

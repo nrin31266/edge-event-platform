@@ -113,7 +113,11 @@ export function StaffForm({
   return (
     <Card className="min-w-0 self-start">
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <RiUserAddLine
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          />
           <h2 id="staff-create-title">Tạo tài khoản Staff</h2>
         </CardTitle>
         <CardDescription>
@@ -217,8 +221,8 @@ export function StaffForm({
             {pending ? "Đang tạo…" : "Tạo tài khoản Staff"}
           </Button>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Tài khoản mới có vai trò Staff, được phép soát vé và không có quyền
-            quản trị.
+            Tài khoản mới có vai trò Staff. Phân công họ trong mục Nhân sự của
+            từng sự kiện để cấp quyền soát vé.
           </p>
         </form>
       </CardContent>

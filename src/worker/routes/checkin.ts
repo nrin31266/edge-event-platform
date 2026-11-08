@@ -1,7 +1,7 @@
 import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
-import { getDb, registrations, checkinLogs, events } from "../db";
+import { and, eq, isNull } from "drizzle-orm";
+import { getDb, registrations, checkinLogs, events, eventStaff } from "../db";
 import { sha256Hex } from "../utils/crypto";
 import { authMiddleware, requireRole } from "../middlewares/auth";
 import { checkinSchema } from "../../shared/schemas/checkin";
@@ -23,6 +23,27 @@ checkinRoutes.post(
     const parsed = await parseJson(c, checkinSchema);
 
     const { rawToken, eventId } = parsed;
+    const isAssigned = async () =>
+      user.role === "admin" ||
+      (
+        await db
+          .select({ id: eventStaff.staffId })
+          .from(eventStaff)
+          .where(
+            and(
+              eq(eventStaff.staffId, staffId),
+              eq(eventStaff.eventId, eventId),
+            ),
+          )
+          .limit(1)
+      ).length > 0;
+    if (!(await isAssigned()))
+      return apiError(
+        c,
+        403,
+        "FORBIDDEN",
+        "Bạn chưa được phân công hoặc quyền đã bị gỡ",
+      );
     const tokenHash = await sha256Hex(rawToken);
     const now = Date.now();
 
@@ -44,9 +65,10 @@ checkinRoutes.post(
             WHERE qr_token_hash = ?
               AND status = 'confirmed'
               AND checked_in_at IS NULL
-              AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published')
+              AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published' AND deleted_at IS NULL)
+              AND (? = 'admin' OR EXISTS (SELECT 1 FROM event_staff WHERE event_staff.event_id = registrations.event_id AND event_staff.staff_id = ?))
             RETURNING ticket_code AS ticketCode, attendee_name AS attendeeName
-          `).bind(now, staffId, now, tokenHash, eventId),
+          `).bind(now, staffId, now, tokenHash, eventId, user.role, staffId),
         c.env.DB.prepare(`
             INSERT INTO checkin_logs (
               id, event_id, registration_id, scanned_hash, staff_id, scan_result, scanned_at
@@ -74,11 +96,18 @@ checkinRoutes.post(
       return apiError(c, 500, "INTERNAL_ERROR", "Không thể hoàn tất check-in");
     }
 
+    if (!(await isAssigned()))
+      return apiError(
+        c,
+        403,
+        "FORBIDDEN",
+        "Phân công đã bị gỡ. Hãy chọn sự kiện khác.",
+      );
     // Audit rows require an existing event, including scans with an invalid token.
     const [event] = await db
       .select({ id: events.id })
       .from(events)
-      .where(eq(events.id, eventId))
+      .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
       .limit(1);
     if (!event) {
       return apiError(c, 404, "NOT_FOUND", "Sự kiện không tồn tại");

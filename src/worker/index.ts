@@ -4,6 +4,7 @@ import { registrationRoutes } from "./routes/registrations";
 import { ticketRoutes } from "./routes/tickets";
 import { checkinRoutes } from "./routes/checkin";
 import { adminRoutes } from "./routes/admin";
+import { staffRoutes } from "./routes/staff";
 import { createAuth } from "./auth";
 import { swaggerUI } from "@hono/swagger-ui";
 import { openApiSpec } from "./openapi";
@@ -88,6 +89,7 @@ app.all("/api/auth/*", async (c) => {
 
 // Mount các router nghiệp vụ
 app.route("/api/admin", adminRoutes);
+app.route("/api/staff", staffRoutes);
 app.route("/api/events", eventRoutes);
 app.route("/api/events", registrationRoutes);
 app.route("/api/tickets", ticketRoutes);
