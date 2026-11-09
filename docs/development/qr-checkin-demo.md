@@ -20,8 +20,8 @@ các bước dưới đây là quy trình kiểm chứng, không phải tuyên b
    (fixture mới có sẵn hai phân công demo). Mở `/staff`, đăng nhập, chọn sự kiện
    được giao rồi **Mở bàn soát vé**; không nhập ID sự kiện. Mở camera và hướng
    vào QR trên màn hình khác.
-   Nếu demo trên máy không có camera, nhập `rawToken` vào ô thủ công.
-5. Sau khi thấy **Check-in thành công**, chọn **Quét lại** và dùng cùng QR
+   Nếu demo trên máy không có camera, mở **Nhập mã thủ công** rồi nhập `rawToken`.
+5. Sau khi thấy **Check-in thành công**, chọn **Quét vé tiếp theo** và dùng cùng QR
    đang hiển thị, hoặc nhập lại token. API trả `409 TICKET_ALREADY_USED`.
    Tải lại trang vé để kiểm tra trạng thái **Đã check-in**.
 6. Tra cứu D1 local bằng ticket code ở bước 2. Thay `EVT-XXXXX` bằng mã thật.
@@ -34,6 +34,17 @@ các bước dưới đây là quy trình kiểm chứng, không phải tuyên b
    audit mang kết quả `success` và `already_used`.
 
 ## Checklist Android và iOS
+
+Preview là hình vuông, dùng `object-fit: cover` để giữ tỷ lệ hình từ sensor.
+Khung quét ở giữa chiếm 2/3 cạnh preview, khớp vùng decode vuông ở giữa sensor.
+Thư viện giữ kích thước downscale 400px như mặc định. Scan-line CSS có chu kỳ
+2,6 giây, chỉ được render sau khi camera sẵn sàng. Khi nhận mã, scanner đóng
+trước bước xác thực. Với `prefers-reduced-motion`, scan-line được ẩn.
+Ở màn hình ngang thấp, camera và các nút nằm cạnh nhau.
+
+QR trên vé giữ ảnh đen/trắng, quiet zone bốn module và ảnh PNG vuông tối thiểu
+768px. Kích thước hiển thị giới hạn 288px, co theo chiều rộng khung chứa và giữ
+tỷ lệ 1:1. Giao diện và ảnh tải về dùng cùng PNG.
 
 - Trên điện thoại, mở một origin HTTPS đã được nhóm cho phép sử dụng. Nếu dùng
   HTTPS để chuyển tiếp máy dev, cấu hình `APP_URL` và `BETTER_AUTH_URL` đúng
@@ -51,6 +62,14 @@ các bước dưới đây là quy trình kiểm chứng, không phải tuyên b
 - [ ] Thử QR lạ và xác nhận trình duyệt không gọi API check-in. Giữ nguyên QR
   hợp lệ trước camera và kiểm tra chỉ có một POST trong lượt mở đó. Chủ động
   quét lại rồi kiểm tra phản hồi `409 TICKET_ALREADY_USED`.
+- [ ] Kiểm tra 320px, 390px, 768px, 1280px và xoay ngang. Xác nhận preview vuông,
+  không tràn ngang, các nút camera còn nhìn thấy và phần nhập tay có thể mở bằng
+  bàn phím. Kiểm tra với bàn phím ảo và safe-area của thiết bị.
+- [ ] Bật chế độ giảm chuyển động và dark mode. Xác nhận scan-line không chạy
+  khi giảm chuyển động, màu phản hồi vẫn rõ, QR vẫn đen trên nền trắng.
+- [ ] Thử **Thử lại camera** và **Nhập mã thủ công** khi camera không mở được.
+  Nếu thư viện chỉ báo không thể truy cập camera, kiểm tra cả quyền trình duyệt
+  lẫn thiết bị đang bị ứng dụng khác sử dụng.
 
 ## Checklist D1 staging
 

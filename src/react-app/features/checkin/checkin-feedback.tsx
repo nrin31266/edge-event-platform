@@ -10,28 +10,34 @@ export type ScanFeedback =
       attendeeName: string;
       checkedInAt?: number;
     }
-  | { kind: "error" | "unknown"; message: string };
+  | { kind: "error" | "unknown"; message: string; status?: number };
 
 export function CheckinFeedback({ result }: { result: ScanFeedback | null }) {
   if (!result) return null;
   if (result.kind === "pending") return <p role="status">Đang xác thực vé…</p>;
   if (result.kind !== "success") {
     return (
-      <Alert variant="destructive">
+      <Alert
+        className="checkin-feedback"
+        data-result={result.status === 409 ? "duplicate" : undefined}
+        variant={result.status === 409 ? "default" : "destructive"}
+      >
         <RiErrorWarningLine aria-hidden="true" />
         <AlertTitle>
           {result.kind === "unknown"
             ? "Chưa xác định kết quả"
-            : "Không thể check-in"}
+            : result.status === 409
+              ? "Vé đã check-in"
+              : "Không thể check-in"}
         </AlertTitle>
         <AlertDescription>{result.message}</AlertDescription>
       </Alert>
     );
   }
   return (
-    <Alert role="status" className="border-primary/25 bg-primary/5 p-6">
-      <RiCheckboxCircleLine aria-hidden="true" className="text-primary" />
-      <AlertTitle className="text-xl">Check-in thành công</AlertTitle>
+    <Alert role="status" className="checkin-feedback" data-result="success">
+      <RiCheckboxCircleLine aria-hidden="true" />
+      <AlertTitle>Check-in thành công</AlertTitle>
       <AlertDescription>
         {result.ticketCode} · {result.attendeeName}
         {result.checkedInAt ? (

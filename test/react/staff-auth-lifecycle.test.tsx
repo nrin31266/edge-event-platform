@@ -88,6 +88,9 @@ function mockApi(
 }
 
 async function scan() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Nhập mã thủ công" }),
+  );
   const input = await screen.findByLabelText("Nhập mã QR thủ công");
   await act(async () => {});
   fireEvent.change(input, {
@@ -145,6 +148,9 @@ it("retains Staff input and an in-flight result through same-user revalidation",
     refreshing ? revalidation.promise : session(),
   );
   render(<StaffPage />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Nhập mã thủ công" }),
+  );
   const input = await screen.findByLabelText<HTMLInputElement>(
     "Nhập mã QR thủ công",
   );
@@ -210,6 +216,9 @@ it.each([
     let reply: () => Promise<Response> = async () => initial();
     const fetch = mockApi(Promise.resolve(Response.json({})), () => reply());
     render(<StaffPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nhập mã thủ công" }),
+    );
     const input = await screen.findByLabelText<HTMLInputElement>(
       "Nhập mã QR thủ công",
     );

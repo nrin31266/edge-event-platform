@@ -9,6 +9,7 @@ import {
   RiQrScan2Line,
   RiMapPinLine,
   RiArrowLeftLine,
+  RiRefreshLine,
 } from "@remixicon/react";
 import {
   Card,
@@ -149,77 +150,86 @@ export function StaffWorkspace({
   if (eventId && !data) return <AdminLoading layout="detail" />;
   if (data && !("events" in data))
     return (
-      <>
-        <Button
-          variant="ghost"
-          className="self-start"
-          nativeButton={false}
-          render={<Link to="/staff" />}
-        >
-          <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
-          Đổi sự kiện
-        </Button>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-3">
-            <Badge variant="secondary">Bàn soát vé</Badge>
-            <h1 className="break-words text-3xl font-semibold tracking-tight">
+      <section aria-label="Bàn soát vé" className="flex min-w-0 flex-col gap-4">
+        <header className="flex min-w-0 items-start gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Đổi sự kiện"
+            className="shrink-0"
+            nativeButton={false}
+            render={<Link to="/staff" />}
+          >
+            <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
+          </Button>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h1 className="line-clamp-2 break-words text-xl font-semibold tracking-tight">
               {data.title}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="break-words text-xs text-muted-foreground">
+              {data.location}
+            </p>
+            <p role="status" className="text-xs text-muted-foreground">
+              {canScan()
+                ? "Staff đã xác thực"
+                : "Tạm khóa · Đang xác minh phiên"}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            className="shrink-0"
+            aria-label="Làm mới sự kiện"
+            onClick={retry}
+            disabled={isRefreshing}
+            aria-busy={isRefreshing}
+          >
+            <RiRefreshLine
+              aria-hidden="true"
+              className={
+                isRefreshing ? "animate-spin motion-reduce:animate-none" : ""
+              }
+            />
+          </Button>
+        </header>
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:gap-8">
+          <div className="min-w-0">
+            <StaffScanner
+              key={data.id}
+              eventId={data.id}
+              canScan={canScan}
+              onExpired={onExpired}
+              onSuccess={reload}
+              onForbidden={() => setForbidden(true)}
+            />
+          </div>
+          <aside
+            className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4"
+            aria-label="Thông tin sự kiện"
+          >
+            <dl className="grid grid-cols-2 gap-4">
+              <div>
+                <dt className="text-sm text-muted-foreground">Đăng ký</dt>
+                <dd className="mt-1 text-2xl font-semibold tabular-nums">
+                  {data.currentRegistrations}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted-foreground">Đã check-in</dt>
+                <dd className="mt-1 text-2xl font-semibold tabular-nums">
+                  {data.checkedIn}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-xs leading-relaxed text-muted-foreground">
               {formatEventDate(data.startTime)} ·{" "}
               {formatEventTime(data.startTime)} →{" "}
               {formatEventDate(data.endTime)} · {formatEventTime(data.endTime)}{" "}
               (VN)
             </p>
-            <p className="break-words text-sm">{data.location}</p>
-          </div>
-          <RefreshButton onClick={retry} busy={isRefreshing} />
+          </aside>
         </div>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <RiQrScan2Line
-                  aria-hidden="true"
-                  className="size-5 text-muted-foreground"
-                />
-                Xác thực vé tham dự
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <StaffScanner
-                key={data.id}
-                eventId={data.id}
-                canScan={canScan}
-                onExpired={onExpired}
-                onSuccess={reload}
-                onForbidden={() => setForbidden(true)}
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Lượt tham dự</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-5">
-              <dl className="grid grid-cols-2 gap-4">
-                <div>
-                  <dt className="text-sm text-muted-foreground">Đăng ký</dt>
-                  <dd className="mt-2 text-3xl font-semibold tabular-nums">
-                    {data.currentRegistrations}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted-foreground">Đã check-in</dt>
-                  <dd className="mt-2 text-3xl font-semibold tabular-nums">
-                    {data.checkedIn}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
-        </div>
-      </>
+      </section>
     );
   return (
     <>

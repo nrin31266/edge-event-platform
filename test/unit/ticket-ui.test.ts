@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import decodeQR from "qr/decode.js";
+import encodeQR from "qr";
 import type { TicketClaimData } from "../../src/shared/types/api";
 import { fetchTicket } from "../../src/react-app/features/tickets/api";
 import {
@@ -167,6 +168,41 @@ it("encodes only the opaque raw token into a sharp raster that decodes correctly
 
 it("does not substitute a short ticket code for the check-in token", () => {
   expect(() => createTicketQrPixels("EVT-FIXTURE")).toThrow();
+});
+
+it("preserves four white modules on every side of the exported QR", () => {
+  const token = "tkn_4b68e91f-0e12-4f38-8926-2580df3f9bca";
+  const image = createTicketQrPixels(token);
+  // qr requires a positive border. Remove its one-module ring from the count.
+  const modules =
+    encodeQR(token, "raw", { ecc: "medium", border: 1 }).length - 2;
+  const modulePixels = image.width / (modules + 8);
+  expect(Number.isInteger(modulePixels)).toBe(true);
+  const quietPixels = modulePixels * 4;
+  const isWhite = (values: Uint8ClampedArray) =>
+    values.every((value) => value === 255);
+  expect(isWhite(image.data.subarray(0, image.width * quietPixels * 4))).toBe(
+    true,
+  );
+  expect(
+    isWhite(
+      image.data.subarray((image.height - quietPixels) * image.width * 4),
+    ),
+  ).toBe(true);
+  for (let row = quietPixels; row < image.height - quietPixels; row++) {
+    const start = row * image.width * 4;
+    expect(isWhite(image.data.subarray(start, start + quietPixels * 4))).toBe(
+      true,
+    );
+    expect(
+      isWhite(
+        image.data.subarray(
+          start + (image.width - quietPixels) * 4,
+          start + image.width * 4,
+        ),
+      ),
+    ).toBe(true);
+  }
 });
 
 it("keeps a deleted event ticket readable while disabling its QR", () => {

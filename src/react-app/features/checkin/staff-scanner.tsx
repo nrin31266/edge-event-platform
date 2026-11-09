@@ -1,4 +1,10 @@
-import { RiCameraLine, RiCameraOffLine, RiQrScan2Line } from "@remixicon/react";
+import {
+  RiCameraLine,
+  RiCameraOffLine,
+  RiQrScan2Line,
+  RiKeyboardLine,
+  RiArrowDownSLine,
+} from "@remixicon/react";
 import {
   lazy,
   Suspense,
@@ -11,10 +17,17 @@ import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from "@/components/ui/collapsible";
+import { Spinner } from "@/components/ui/spinner";
 import { postJson, RequestError } from "./api";
 import { CheckinFeedback, type ScanFeedback } from "./checkin-feedback";
 import { parseScan } from "./scan";
 import { z } from "zod";
+import "./scanner.css";
 
 const CameraScanner = lazy(() =>
   import("./camera-scanner").then((module) => ({
@@ -43,6 +56,8 @@ export function StaffScanner({
 }) {
   const [payload, setPayload] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
+  const [manualOpen, setManualOpen] = useState(false);
   const [result, setResult] = useState<ScanFeedback | null>(null);
   const inFlight = useRef(false);
   const lifecycle = useRef({ active: false });
@@ -108,6 +123,7 @@ export function StaffScanner({
           error.status === 408;
         setResult({
           kind: unknown ? "unknown" : "error",
+          status: error instanceof RequestError ? error.status : undefined,
           message: unknown
             ? "Máy chủ có thể đã ghi nhận vé nhưng phản hồi bị gián đoạn. Không tự gửi lại; kiểm tra trạng thái vé hoặc xác nhận với Admin trước khi quét lại."
             : error instanceof RequestError
@@ -127,8 +143,57 @@ export function StaffScanner({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="staff-scanner flex min-w-0 flex-col gap-3 pb-[env(safe-area-inset-bottom)]"
+      data-preview={cameraOpen || !result || pending}
+    >
+      {cameraOpen ? (
+        <Suspense
+          fallback={
+            <div className="scanner-visual scanner-preview">
+              <div className="scanner-placeholder" role="status">
+                <Spinner />
+                <p>Đang tải bộ quét…</p>
+              </div>
+            </div>
+          }
+        >
+          <CameraScanner
+            key={cameraAttempt}
+            onScan={submit}
+            onRetry={() => setCameraAttempt((previous) => previous + 1)}
+            onManual={() => {
+              setCameraOpen(false);
+              setManualOpen(true);
+            }}
+          />
+        </Suspense>
+      ) : !result || pending ? (
+        <div
+          className="scanner-visual scanner-preview"
+          data-state={pending ? "validating" : "idle"}
+        >
+          <div className="scanner-placeholder">
+            {pending ? (
+              <Spinner className="size-8" />
+            ) : (
+              <RiQrScan2Line aria-hidden="true" className="size-12" />
+            )}
+            <p className="font-medium">
+              {pending ? "Đã nhận mã QR" : "Sẵn sàng quét vé"}
+            </p>
+            <p className="text-sm">
+              {pending
+                ? "Đang kiểm tra với hệ thống"
+                : "Mở camera và đưa QR trên vé vào khung."}
+            </p>
+          </div>
+        </div>
+      ) : null}
+      <CheckinFeedback result={result} />
       <Button
+        size="lg"
+        className="w-full"
         type="button"
         variant={cameraOpen ? "outline" : "default"}
         disabled={!eventId.trim() || pending || !canScan()}
@@ -136,6 +201,7 @@ export function StaffScanner({
           if (!canScan()) return;
           setResult(null);
           setCameraOpen(!cameraOpen);
+          setManualOpen(false);
         }}
       >
         {cameraOpen ? (
@@ -143,45 +209,68 @@ export function StaffScanner({
         ) : (
           <RiCameraLine aria-hidden="true" data-icon="inline-start" />
         )}
-        {cameraOpen ? "Tắt camera" : result ? "Quét lại" : "Mở camera"}
+        {cameraOpen
+          ? "Tắt camera"
+          : pending
+            ? "Đang xác thực…"
+            : result?.kind === "success"
+              ? "Quét vé tiếp theo"
+              : result
+                ? "Quét lại"
+                : "Mở camera"}
       </Button>
-      {cameraOpen && (
-        <Suspense fallback={<p role="status">Đang tải bộ quét…</p>}>
-          <CameraScanner onScan={submit} />
-        </Suspense>
-      )}
-      <CheckinFeedback result={result} />
-      <form onSubmit={submitManual}>
-        <FieldGroup className="gap-3">
-          <Field>
-            <FieldLabel htmlFor="manual-token">Nhập mã QR thủ công</FieldLabel>
-            <Input
-              id="manual-token"
-              name="qrToken"
-              spellCheck={false}
-              type="password"
-              autoComplete="off"
-              value={payload}
-              onChange={(event) => setPayload(event.target.value)}
-              disabled={pending || cameraOpen}
-            />
-          </Field>
-          <Button
-            variant="outline"
-            type="submit"
-            disabled={
-              pending ||
-              cameraOpen ||
-              !eventId.trim() ||
-              !payload.trim() ||
-              !canScan()
-            }
-          >
-            <RiQrScan2Line aria-hidden="true" data-icon="inline-start" />
-            Xác thực mã nhập
-          </Button>
-        </FieldGroup>
-      </form>
+      <Collapsible
+        open={manualOpen}
+        onOpenChange={(open) => {
+          setManualOpen(open);
+          if (open) setCameraOpen(false);
+        }}
+      >
+        <CollapsibleTrigger
+          render={
+            <Button variant="ghost" className="w-full" disabled={pending} />
+          }
+        >
+          <RiKeyboardLine aria-hidden="true" data-icon="inline-start" />
+          Nhập mã thủ công
+          <RiArrowDownSLine aria-hidden="true" data-icon="inline-end" />
+        </CollapsibleTrigger>
+        <CollapsibleContent keepMounted>
+          <form onSubmit={submitManual} className="pt-3">
+            <FieldGroup className="gap-3">
+              <Field>
+                <FieldLabel htmlFor="manual-token">
+                  Nhập mã QR thủ công
+                </FieldLabel>
+                <Input
+                  id="manual-token"
+                  name="qrToken"
+                  spellCheck={false}
+                  type="password"
+                  autoComplete="off"
+                  value={payload}
+                  onChange={(event) => setPayload(event.target.value)}
+                  disabled={pending || cameraOpen}
+                />
+              </Field>
+              <Button
+                variant="outline"
+                type="submit"
+                disabled={
+                  pending ||
+                  cameraOpen ||
+                  !eventId.trim() ||
+                  !payload.trim() ||
+                  !canScan()
+                }
+              >
+                <RiQrScan2Line aria-hidden="true" data-icon="inline-start" />
+                Xác thực mã nhập
+              </Button>
+            </FieldGroup>
+          </form>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }

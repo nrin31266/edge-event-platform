@@ -63,14 +63,14 @@ export function TicketQrView({
       </div>
     );
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div className="mx-auto flex w-full max-w-80 flex-col items-center gap-4">
       <img
         src={state.png}
         alt={`Mã QR check-in cho vé ${ticketCode}`}
         width={768}
         height={768}
         referrerPolicy="no-referrer"
-        className="aspect-square w-full max-w-80 rounded-xl"
+        className="aspect-square h-auto w-full max-w-72 bg-white object-contain"
       />
       <Button
         size="lg"
