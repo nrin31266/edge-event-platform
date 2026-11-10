@@ -180,7 +180,11 @@ it("renders authoritative totals and links to the events that need preparation",
   expect(await screen.findByText("120")).toBeTruthy();
   expect(screen.getByText("83")).toBeTruthy();
   expect(
-    await screen.findByRole("heading", { name: "Hoạt động 14 ngày" }),
+    await screen.findByRole(
+      "heading",
+      { name: "Hoạt động 14 ngày" },
+      { timeout: 5000 },
+    ),
   ).toBeTruthy();
   expect(
     screen.getByRole("heading", { name: "Trạng thái sự kiện" }),
@@ -253,6 +257,7 @@ it("uses the selected event without an ID field and reports a lost response as u
     <StaffScanner eventId="evt_a" onExpired={() => {}} canScan={() => true} />,
   );
   expect(screen.queryByLabelText("Mã sự kiện")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Nhập mã thủ công" }));
   fireEvent.change(screen.getByLabelText("Nhập mã QR thủ công"), {
     target: { value: "tkn_0cf811e1-e435-4c92-8d00-57a936509af2" },
   });

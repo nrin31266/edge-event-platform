@@ -1,6 +1,8 @@
 import QrScanner from "qr-scanner";
 import { cameraErrorMessage } from "./scan";
 
+export const SCAN_REGION_RATIO = 2 / 3;
+
 type CameraCallbacks = {
   onScan: (payload: string) => void;
   onReady: () => void;
@@ -18,6 +20,8 @@ export function openCameraSession(
   function close() {
     if (closed) return;
     closed = true;
+    // Release tracks immediately before a user opens another camera session.
+    void scanner?.pause(true);
     scanner?.destroy();
   }
 
@@ -38,6 +42,21 @@ export function openCameraSession(
           preferredCamera: "environment",
           returnDetailedScanResult: true,
           maxScansPerSecond: 8,
+          calculateScanRegion: (element) => {
+            // object-fit: cover in a square preview shows the sensor's central square.
+            const size = Math.floor(
+              Math.min(element.videoWidth, element.videoHeight) *
+                SCAN_REGION_RATIO,
+            );
+            return {
+              x: Math.round((element.videoWidth - size) / 2),
+              y: Math.round((element.videoHeight - size) / 2),
+              width: size,
+              height: size,
+              downScaledWidth: 400,
+              downScaledHeight: 400,
+            };
+          },
           // Frame errors are recoverable. Let the library try the next frame.
           onDecodeError: () => {},
         },
