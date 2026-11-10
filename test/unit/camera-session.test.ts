@@ -7,7 +7,18 @@ const library = vi.hoisted(() => {
   const pause = vi.fn();
   const scanners: {
     decode: (result: { data: string }) => void;
-    options: { onDecodeError: (error: string) => void };
+    options: {
+      onDecodeError: (error: string) => void;
+      calculateScanRegion: (video: {
+        videoWidth: number;
+        videoHeight: number;
+      }) => {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      };
+    };
   }[] = [];
   return { start, destroy, pause, scanners };
 });
@@ -45,17 +56,7 @@ describe("camera session", () => {
   it("uses the centered square decode region represented by the preview frame", async () => {
     const session = open();
     await Promise.resolve();
-    const options = library.scanners[0].options as {
-      calculateScanRegion: (video: {
-        videoWidth: number;
-        videoHeight: number;
-      }) => {
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-      };
-    };
+    const options = library.scanners[0].options;
     const landscape = options.calculateScanRegion({
       videoWidth: 1920,
       videoHeight: 1080,
