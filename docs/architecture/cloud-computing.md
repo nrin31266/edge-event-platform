@@ -25,7 +25,7 @@ establishes production readiness or every workflow in the draft requirements.
 | Managed infrastructure | Cloudflare operates compute, storage and TLS; the team manages application releases and access.                      | Recovery drills, alerting and operational service objectives remain unverified.                                                                                 |
 | Deployment             | Vite packages frontend/Worker; Wrangler deploys a selected environment.                                              | Historical staging release is recorded below; production conversion is recorded separately.                                                                     |
 | Observability          | Logs, query-string redaction, traces and source-map upload enabled in config.                                        | Real-time invocation records with status, outcome, CPU/wall time and version were collected. Persisted traces/dashboard retention and alerts were not verified. |
-| CI and delivery        | PR quality gate; main release job after same-SHA verification, with migration/freshness guards and postdeploy smoke. | CD is prepared in this PR; actual postmerge execution remains to be verified. See [setup](../development/setup.md#release-flow).                                |
+| CI and delivery        | PR quality gate; main release job after same-SHA verification, with migration/freshness guards and postdeploy smoke. | Main run 42991067017 deployed successfully after merge, including migration guard and smoke. See [delivery evidence](#production-delivery-2026-11-11).          |
 | Security               | Better Auth, server role/assignment checks, validation, token hashes and private ticket retrieval.                   | Hosted negative tests exercised anonymous/Staff access, invalid tickets and revoked assignment. This is not a full security audit.                              |
 
 Cloudflare provides the [Workers compute platform](https://developers.cloudflare.com/workers/),
@@ -109,9 +109,9 @@ gate → serialized production deploy with migration/freshness guards → bounde
 smoke and release summary. Two dedicated CI secrets were configured: a token
 scoped to this Worker, and account D1 Read for the ledger check. The Worker token
 was rotated by the owner after a tool snapshot exposed its first value; the
-replacement was stored without retaining the value in evidence. Actual CD
-execution/credential sufficiency remain to be verified in the **postmerge main
-run**; neither PR CI nor this manual release proves CD executed.
+replacement was stored without retaining the value in evidence. The later [main delivery run](#production-delivery-2026-11-11) verified both
+credentials in the actual release path; neither PR CI nor this manual release
+alone proves CD executed.
 See [release and rollback procedures](../development/setup.md#release-flow).
 Pre-cutover Worker versions reference a deleted database and cannot be rolled
 back directly; rebuild old code against current production bindings if needed.
@@ -120,6 +120,33 @@ The external handoff and `evidence-production-final-2026-11-11/` own raw sanitiz
 observations, screenshots, methods, hashes, cleanup and deletion confirmation.
 Intermediate production tests on the old hostname are separate conversion evidence;
 the following older staging results have not been relabelled.
+
+<a id="production-delivery-2026-11-11"></a>
+
+## Verified production delivery — 2026-11-11
+
+PR #7 was reviewed and merged with owner authorization. The push to main commit
+`36dfd6158a46fcb6c1ab4cbed8b1df97170f293c` triggered
+[Actions run 42991067017](https://github.com/nrin31266/edge-event-platform/actions/runs/42991067017).
+Both `verify` and `deploy` succeeded. The gate ran 423 tests and production
+build/target/dry-run. In the deploy job, the dedicated D1 Read credential read the
+migration ledger with no pending migrations, the freshness guard passed, and the
+Worker-scoped credential uploaded the verified commit. No migration was applied.
+
+Cloudflare deployment `00270e01-e173-49a7-a66d-0d6abdc356b2` served version
+`6cf72703-8793-4326-a2c5-dfa473fb406c` at 100%. Its tag and annotation identify
+the main SHA and Actions run. Production DB/URL bindings and runtime matched the
+intended configuration. The workflow's API, D1 and frontend status/body smoke
+checks all passed on their first attempt. The rendered job summary was inspected
+and included SHA, URL, version and successful deploy/smoke outcomes.
+
+This establishes one actual automatic release using GitHub-held CI credentials.
+It does not demonstrate a failure/rollback drill, alerts, or production capacity.
+The lifecycle/load measurements above still belong to the earlier manual version;
+they were not rerun or relabelled as measurements of this CD version. The external
+handoff and `evidence-production-cd-2026-11-11/` retain the run logs, sanitized
+Cloudflare metadata, review and postdeploy checks. Later releases have their own
+SHA/version records there; this dated record remains the first verified CD run.
 
 <a id="hosted-verification-2026-11-11"></a>
 
