@@ -95,7 +95,7 @@ jobs:
           {
             echo '### Production release'
             echo "Commit: $GITHUB_SHA"
-            echo 'URL: https://edge-event-platform-staging.nrin31266.workers.dev'
+            echo 'URL: https://edge-event-platform-production.nrin31266.workers.dev'
             echo "Deploy step: $RELEASE_OUTCOME; smoke: $SMOKE_OUTCOME"
             if [ -f deploy.log ]; then
               sed -n 's/.*Current Version ID: /Version: /p' deploy.log

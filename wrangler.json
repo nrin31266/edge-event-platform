@@ -43,7 +43,7 @@
   ],
   "env": {
     "production": {
-      "name": "edge-event-platform-staging",
+      "name": "edge-event-platform-production",
       "d1_databases": [
         {
           "binding": "DB",
@@ -53,8 +53,8 @@
         }
       ],
       "vars": {
-        "APP_URL": "https://edge-event-platform-staging.nrin31266.workers.dev",
-        "BETTER_AUTH_URL": "https://edge-event-platform-staging.nrin31266.workers.dev"
+        "APP_URL": "https://edge-event-platform-production.nrin31266.workers.dev",
+        "BETTER_AUTH_URL": "https://edge-event-platform-production.nrin31266.workers.dev"
       },
       "secrets": {
         "required": [
