@@ -1,6 +1,13 @@
 # ADR 0001: Foundation stack
 
-Status: accepted foundation decisions; database/domain work remains planned.
+Status: accepted foundation decisions; database/domain work was planned at this stage.
+
+Subsequent implementation: the foundation decision below is historical. Later
+phases implemented [D1/Drizzle](../database-schema.md),
+[Better Auth and domain APIs](../backend-design.md), and
+[production delivery](../../development/setup.md#release-flow), including
+[verified main CD runs](../cloud-computing.md#production-delivery-2026-11-11).
+Use those owners for current behavior; the original decision scope is retained.
 
 ## Context
 

@@ -66,7 +66,7 @@ Metadata matched the new D1 ID and production URL vars, compatibility date
 Only secret names/types were inspected. Smoke status/body checks passed for the
 API, D1 `SELECT 1`, and frontend, including after deleting the old DB.
 
-### Current production workload
+### Manual version 97af852d: lifecycle and read workload
 
 - Disposable Admin authenticated via Better Auth; Admin draft creation/publication
   and attendee registration used the hosted API. Staff was created by Admin API.
@@ -147,12 +147,18 @@ they were not rerun or relabelled as measurements of this CD version. The extern
 handoff and `evidence-production-cd-2026-11-11/` retain the run logs, sanitized
 Cloudflare metadata, review and postdeploy checks. Later releases have their own
 SHA/version records there; this dated record remains the first verified CD run.
+The subsequent PR #8 main commit `b7aae2a2a1fd8dd83b43193f99025e663aa44a47`
+passed [run 42992602751](https://github.com/nrin31266/edge-event-platform/actions/runs/42992602751),
+serving version `392f2881-e7e0-40b9-8403-a3d2de785938` at 100%. Its recorded
+scope was verification, guarded deployment, metadata and API/D1/frontend smoke.
+A read-only browser event-list check followed the first CD release. Neither CD
+release repeated the manual version's write lifecycle or benchmark.
 
 <a id="hosted-verification-2026-11-11"></a>
 
-## Hosted verification — 2026-11-11
+## Historical staging verification — 2026-11-11
 
-The workload was tested on
+This historical workload was tested on the former
 [staging](https://edge-event-platform-staging.nrin31266.workers.dev), not production.
 Worker version `0edcd0a8-4fa4-474e-9f4a-0e8bbb122a9f` served 100% of traffic.
 Its release annotation is `PR #6 merge f3f79c1` (source commit
@@ -288,10 +294,63 @@ hosted run does not experimentally prove every operational benefit:
 - **Serverless operational benefits:** Provider-managed infrastructure is intended
   to reduce server provisioning and maintenance work. Assess remaining deployment,
   monitoring, access-control, and data-management responsibilities in this project.
-- **Traditional server comparison:** Compare with a virtual private server (VPS)
-  architecture under explicit workload assumptions: capacity management, patching,
-  long-lived process support, database placement, latency, cost, and team effort.
-  Label an analytical comparison as such if no equivalent VPS experiment is run.
+
+### Workers/D1 versus a traditional VPS (analytical comparison)
+
+No equivalent VPS was deployed or benchmarked. This comparison describes operating
+responsibilities, not measured performance or a claim that one option is always cheaper.
+
+| Dimension      | Current Workers/D1 approach                                                                                                | Traditional VPS alternative                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Operations     | Provider manages host/runtime/TLS; team still owns access, releases, monitoring and recovery procedures.                   | Team provisions and patches OS, runtime and database, manages TLS, backups and process health (unless separately managed).       |
+| Scaling        | Managed request execution within Workers limits; D1 query/write limits and data placement still constrain the workload.    | Size a VM, then scale vertically or add replicas/load balancing; team manages capacity and database contention.                  |
+| Deployment     | One app, Wrangler bindings/migrations and the existing main CD flow.                                                       | Build/release to a VM via a chosen service/container process; team supplies rollout and rollback automation.                     |
+| Data           | SQLite-compatible managed SQL, D1 batch semantics and location constraints; Worker edge location does not imply local SQL. | Choose self-hosted SQLite or a database server; placement, replication, backup and recovery become explicit operational choices. |
+| Cost           | Account subscription plus request/CPU/query/storage meters; index scans/writes affect usage.                               | VM rental plus storage, backups, network and operator time; idle capacity is normally still billed. No VPS quote was obtained.   |
+| Vendor lock-in | Hono/React/SQL are reusable; bindings, D1 APIs, runtime and release tooling require migration work.                        | More OS/process control; portability still depends on database, host services and deployment tooling.                            |
+
+### Illustrative monthly cost model (USD, reviewed 2026-11-11)
+
+Sources: current official [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), subject to change.
+Assume **Workers Paid Standard**, one D1 database, one full billing month, and no
+other account usage consuming included allowances. This is an estimate, not an
+invoice or confirmation of the demo account's plan. Free daily limits above are
+not interchangeable with Paid monthly allowances.
+
+| Meter                             | Included on assumed plan |              Overage |
+| --------------------------------- | -----------------------: | -------------------: |
+| Account subscription              |                        — |     $5/month minimum |
+| Billable Worker requests `R`      |         10 million/month |        $0.30/million |
+| Worker CPU `C`                    |  30 million CPU ms/month | $0.02/million CPU ms |
+| D1 rows read `Qr`                 |         25 billion/month |  $0.001/million rows |
+| D1 rows written `Qw`              |         50 million/month |      $1/million rows |
+| D1 storage `S` (tables + indexes) |       5 GB-month/account |       $0.75/GB-month |
+
+With `positive(x) = max(x, 0)` and counts in individual requests/CPU ms/rows:
+
+```text
+USD/month = 5
+  + 0.30 × positive(R - 10,000,000) / 1,000,000
+  + 0.02 × positive(C - 30,000,000) / 1,000,000
+  + 0.001 × positive(Qr - 25,000,000,000) / 1,000,000
+  + 1.00 × positive(Qw - 50,000,000) / 1,000,000
+  + 0.75 × positive(S - 5)
+```
+
+For a hypothetical month with `R = 15 million`, **assumed** average CPU 7 ms
+(`C = 105 million`), `Qr = 30 billion`, `Qw = 60 million`, and steady storage
+`S = 6 GB-month`, the listed meters total **$23.75**: $5 subscription + $1.50
+requests + $1.50 CPU + $5 reads + $10 writes + $0.75 storage. These assumptions
+are unrelated to the 120-request benchmark; its network latency is not CPU time.
+
+`R` means billable requests, not all browser asset requests. Static assets are
+normally free; enabling Workers Caching changes request accounting as described
+in pricing. D1 counts scanned rows, not just returned rows; index maintenance adds
+writes. Validate inputs with Worker usage and D1 `rows_read`/`rows_written` metrics
+before making a real budget. The one-DB assumption stays within the included DB
+count. The model excludes email, domain, CI, observability charges, taxes and any
+other account products/usage; it neither establishes the final bill nor zero cost.
 
 ## Academic Evidence to Collect
 
@@ -299,12 +358,12 @@ Use the dated run and handoff for evidence already collected; the list below is
 also a checklist for future releases, not a claim that every item was verified.
 
 - An architecture diagram that separates browser/client, Worker compute, and D1 data placement.
-- Actual D1 schema and migration history when implemented.
+- Actual D1 schema and migration history.
 - Worker binding configuration and generated types, without secrets.
 - Real CI run results linked to commits.
 - Deployment records and corresponding live verification results.
 - Observability/log screenshots from real runs, with sensitive data removed.
 - Real benchmark results with methods, raw observations, and limitations.
-- End-to-end demo evidence for workflows once they are implemented.
+- End-to-end demo evidence for implemented workflows, with unverified flows identified.
 
 Collect evidence from actual work. Reports and slides remain outside this repository.

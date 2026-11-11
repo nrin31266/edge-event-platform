@@ -92,16 +92,17 @@ flowchart LR
 
 React is the client application running in the browser; Vite supplies its build
 and development tooling. Hono executes inside Cloudflare Workers, the serverless
-compute platform used by this application. Local Workers/D1 tests and a separate
-staging and production browser/API runs on 2026-11-11 verify the implemented flow. The diagram's
+compute platform used by this application. Local Workers/D1 tests and the separate
+historical staging and production browser/API runs on 2026-11-11 verify the
+implemented flow. The diagram's
 D1 location describes a dated observation, not a promise that SQL executes at every edge.
 Read replication was disabled. See the scoped results and remaining gaps in
 [Cloud Computing Alignment](cloud-computing.md#production-verification-2026-11-11).
 
-| Environment     | Compute and data boundary                                  | Status                                                              |
-| --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| Local/test      | Vite/workerd and local D1; isolated test databases         | Local quality gate                                                  |
-| Production demo | `env.production`: renamed production Worker, production D1 | Manual release and scoped verification recorded in cloud evaluation |
+| Environment     | Compute and data boundary                                  | Status                                                                  |
+| --------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Local/test      | Vite/workerd and local D1; isolated test databases         | Local quality gate                                                      |
+| Production demo | `env.production`: renamed production Worker, production D1 | Manual lifecycle/load evidence; later main CD deployment/smoke evidence |
 
 The Worker was renamed in place to `edge-event-platform-production`, preserving
 its secrets and DB binding. The official hostname uses the same production name.
