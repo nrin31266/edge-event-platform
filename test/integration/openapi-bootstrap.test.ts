@@ -21,7 +21,7 @@ describe("OpenAPI documentation", () => {
       {
         ...env,
         BETTER_AUTH_URL:
-          "https://edge-event-platform-staging.nrin31266.workers.dev",
+          "https://edge-event-platform-production.nrin31266.workers.dev",
       },
     );
     await expect(response.json()).resolves.toMatchObject({

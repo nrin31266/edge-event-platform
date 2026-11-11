@@ -98,16 +98,20 @@ D1 location describes that run, not a promise that SQL executes at every edge.
 Read replication was disabled. See the scoped results and remaining gaps in
 [Cloud Computing Alignment](cloud-computing.md#hosted-verification-2026-11-11).
 
-| Environment     | Compute and data boundary                                | Status                                                              |
-| --------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
-| Local/test      | Vite/workerd and local D1; isolated test databases       | Local quality gate                                                  |
-| Production demo | `env.production` reuses existing Worker/D1 and HTTPS URL | Manual release and scoped verification recorded in cloud evaluation |
+| Environment     | Compute and data boundary                                  | Status                                                              |
+| --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| Local/test      | Vite/workerd and local D1; isolated test databases         | Local quality gate                                                  |
+| Production demo | `env.production`: renamed production Worker, production D1 | Manual release and scoped verification recorded in cloud evaluation |
 
-The physical Worker, D1 and URL retain `edge-event-platform-staging` to preserve
-existing data, credentials and ticket links. There is no separate staging pipeline.
-The earlier staging test remains historical evidence. Delivery and rollback belong
-to [setup](../development/setup.md#release-flow); CD is prepared in this PR and
-requires a real postmerge main run to establish execution.
+The Worker was renamed in place to `edge-event-platform-production`, preserving
+its secrets and DB binding. The official hostname uses the same production name.
+D1 was copied into `edge-event-platform-production` in the same account under
+maintenance, with schema/data reconciliation before retiring the old database.
+There is no separate staging pipeline.
+Old ticket paths/tokens can be used on the new hostname; sessions require login
+again. Historical tests on the old hostname are not evidence for the renamed URL.
+Delivery and rollback belong to [setup](../development/setup.md#release-flow).
+CD is prepared in this PR and requires a real postmerge main run to establish execution.
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
 show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the

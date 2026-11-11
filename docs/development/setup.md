@@ -180,12 +180,17 @@ accessibility; kiểm tra component thực sự được sửa hoặc dùng cho 
 ### Môi trường local → production
 
 Local dùng Vite/workerd và D1 local, URL localhost, ID D1 placeholder toàn số 0.
-`env.production` là môi trường demo chính thức. Nó tái sử dụng Worker
-`edge-event-platform-staging`, D1 cùng tên/ID đã có và
-<https://edge-event-platform-staging.nrin31266.workers.dev>.
-Hậu tố vật lý `staging` được giữ để bảo toàn URL vé, dữ liệu và secrets;
-không có môi trường staging riêng trong pipeline. Không tạo/xóa tài nguyên khi
-chỉ thay vai trò môi trường. Kết quả staging cũ vẫn là bằng chứng lịch sử.
+`env.production` là môi trường demo chính thức, Worker
+`edge-event-platform-production` tại
+<https://edge-event-platform-production.nrin31266.workers.dev>.
+Worker đã được đổi tên trực tiếp qua Dashboard, giữ secrets và binding.
+D1 production tên `edge-event-platform-production`, binding `DB`; ID trong config
+là nguồn chuẩn. D1 không hỗ trợ đổi tên trực tiếp: lần chuyển này tạo DB mới trong
+cùng account, chép schema/dữ liệu dưới maintenance và đối chiếu trước khi bỏ DB cũ.
+Không có môi trường staging riêng. Không reset/seed production bằng fixture local.
+Link vé cũ cần thay hostname sang URL production; path/token giữ nguyên trên cùng
+dữ liệu đã chuyển, còn cookie phiên gắn hostname cần đăng nhập lại. Không có redirect URL cũ.
+Kết quả kiểm chứng ở hostname cũ được giữ đúng nhãn lịch sử.
 
 | Thành phần                 | Nguồn cấu hình                  | Phạm vi             |
 | -------------------------- | ------------------------------- | ------------------- |
@@ -263,8 +268,8 @@ pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production
 Nếu pending: review SQL, tác động dữ liệu, tương thích code cũ/mới và kế hoạch phục
 hồi trước khi người có quyền chạy `pnpm db:migrate:remote`. Script đó trỏ đúng DB
 production, không còn placeholder local. **CD chỉ kiểm tra, không apply migration**.
-Không reset/seed production bằng fixture local. Không có migration mới trong lần
-chuyển môi trường này; không cần di chuyển dữ liệu.
+Không reset/seed production bằng fixture local. Không có migration schema mới trong lần chuyển này. Việc chuyển DB dùng export/import
+đã kiểm chứng riêng; CD không thực hiện copy hay xóa database.
 
 ```bash
 pnpm build:production

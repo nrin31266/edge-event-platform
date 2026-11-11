@@ -65,7 +65,7 @@ CI verifies changes; it does not deploy.
 For a real deployment, follow the [deployment guide](docs/development/setup.md#environment-and-secrets).
 It covers local → production, CI credentials, controlled migrations and rollback.
 PRs verify only; main deploys after its quality gate. Use `pnpm build:production`
-before an authorized manual deploy. The existing physical URL is retained.
+before an authorized manual deploy. The official Worker URL uses `edge-event-platform-production`.
 
 ## Documentation
 

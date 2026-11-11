@@ -74,7 +74,7 @@ tỷ lệ 1:1. Giao diện và ảnh tải về dùng cùng PNG.
 ## Checklist D1 production
 
 - [ ] Dùng Worker production qua HTTPS đã được nhóm phê duyệt. Xác nhận binding
-  trỏ tới `edge-event-platform-staging`. Dùng hai phiên Staff thử nghiệm và
+  trỏ tới `edge-event-platform-production`. Dùng hai phiên Staff thử nghiệm và
   dữ liệu demo riêng.
 - [ ] Phát hành một vé mới ở event `published`. Gửi song song hai POST
   `/api/check-in` cho cùng token và event từ hai phiên. Kỳ vọng một
