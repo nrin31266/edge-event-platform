@@ -27,6 +27,12 @@ There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
 A successful local command does not establish a hosted CI run.
 
+The separate 2026-11-11 staging browser/API verification exercised the main
+lifecycle, negative guards, small read workloads and two concurrent races.
+Its version, measured results and limits belong to
+[Cloud Computing Alignment](../architecture/cloud-computing.md#hosted-verification-2026-11-11).
+It is one-time hosted evidence, not a committed browser suite or production test.
+
 ## Verification interface
 
 Use `pnpm check` for the complete local quality gate. Installation, individual
@@ -563,18 +569,69 @@ checks layout at mobile/desktop widths; it does not prove Outlook/Gmail renderin
 or provider delivery. Keep template safety tests (escaping, full UTC+7 schedule,
 plain text and unsafe URL rejection) separate from the visual review.
 
-## Cloud Evaluation (planned)
+## Cloud Evaluation
 
-Extend evaluation as the corresponding cloud features are implemented:
+### Authorized hosted procedure
 
-- Worker API behavior and D1 integration, including failure and error responses.
-- Latency measurements with the workload, environment, and measurement method recorded.
-- Relevant concurrency behavior, including duplicate check-in when that feature exists.
-- Deployment verification and observability evidence from authorized hosted runs.
+1. Run `pnpm check`; record Node/pnpm/Wrangler versions and source commit. Inspect
+   deployment/version metadata, bindings, compatibility settings and applied
+   migrations using [setup](../development/setup.md#hosted-inspection).
+   A release annotation maps the operator's stated source revision; label it as
+   such if no binary/source attestation exists. Do not redeploy merely to collect
+   evidence when the existing version is the intended application revision.
+2. Confirm the named staging Worker/D1 and use dedicated test accounts/events.
+   Never reset/seed a shared remote database with local fixtures. Prefer an
+   existing authorized test Admin; if creating a scoped D1 auth fixture, record
+   that bootstrap/account provisioning was bypassed and remove it afterward.
+   Keep generated credentials and sessions private. Budget successful registrations
+   separately because each can call Brevo. Use a controlled recipient or reserved
+   test domain, a very small count, and do not claim inbox delivery without evidence.
+3. Exercise Admin draft creation/publication → attendee registration → private
+   ticket reload and actual QR decoding → assigned Staff check-in → duplicate
+   rejection → refreshed analytics. Record whether the scanner used real camera
+   input or manual token input. Hide the QR/claim URL in retained screenshots.
+   Verify the used-ticket UI removes QR/download. Check errors and retry with an
+   explicitly labelled browser request failure, rather than corrupting shared data.
+4. Test anonymous access, Staff-to-Admin denial, unassigned/revoked Staff,
+   invalid/missing/wrong-event tickets, malformed input, duplicate registration
+   and closed/draft/full events. Expected 4xx responses are successful guard
+   checks, not system failures. Record actual status and application error code.
+5. Use a separate capacity-one event for a small concurrent last-seat race.
+   Launch five distinct registrations together; require one `201`, four
+   `409 EVENT_FULL`, one active DB row and counter one. Then concurrently submit
+   the accepted ticket five times through assigned Staff: require one `200`, four
+   `409 TICKET_ALREADY_USED`, one checked-in row and one success audit row.
+   Query only test IDs. Compare aggregate analytics with stored registration/audit
+   rows. Repeat only when investigating a failure; a single run is not a proof of
+   every interleaving or load level.
+6. Retrieve current Workers/D1 limits and inspect available usage before choosing
+   a bounded load. The 2026-11-11 reference run used three read workloads, each
+   40 requests at concurrency four, plus one excluded warmup. Record raw durations,
+   endpoint/payload, start time, client/runtime, version, cache conditions, timeout,
+   retries, sample size and percentile definition. Consume complete response bodies.
+   Report transport/5xx errors, unexpected statuses and expected business rejections
+   separately. Never extrapolate this into a saturation, cold-start or global benchmark.
+7. Correlate own requests with header-filtered hosted invocation records. Keep
+   client-observed latency, Worker CPU/wall time and D1 SQL timings distinct.
+   A tail capture can omit requests and is not a durable trace/metrics archive;
+   report its observed scope. Follow the redaction precautions in setup.
+8. Save sanitized evidence outside the repo. Remove only exact disposable fixture
+   IDs after reconciliation, including their sessions/credentials; verify no test
+   rows remain and compare unrelated row counts before/after cleanup. These count
+   checks cover cleanup, not every field of existing data. Recheck the deployed
+   version to detect changes during the run. Retain SQL scope and cleanup results.
 
-The current local connectivity smoke check does not establish these cloud results.
-See [Cloud Computing Alignment](../architecture/cloud-computing.md#planned-cloud-evaluation)
-for evaluation scope and evidence requirements.
+### Evidence and gaps
+
+The [dated hosted results](../architecture/cloud-computing.md#hosted-verification-2026-11-11)
+own measurements and conclusions; do not copy their numbers into each smoke
+procedure. Local runtime tests, historical CI, current PR CI, hosted observations
+and proposed evaluation must remain separately identified. Actual command output
+and the run handoff establish completion, not this procedure alone.
+
+Remaining work includes real-phone camera/PNG-download interaction, repeated and
+multi-location benchmarks, persisted trace inspection, alert validation, billing
+evidence and recovery drills. Production verification is outside the dated run.
 
 ## Planned end-to-end tests
 

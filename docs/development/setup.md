@@ -183,6 +183,40 @@ Deploy là đưa bản build từ máy lên Cloudflare để ứng dụng chạy
 `pnpm dev` chỉ chạy trên máy; sửa file hay push Git chưa làm bản Cloudflare đổi.
 CI hiện tại chỉ kiểm tra code, không tự deploy.
 
+<a id="release-flow"></a>
+
+### Luồng CI và phát hành thực tế
+
+```mermaid
+flowchart TD
+    Source["Git branch / pull request"] --> CI["GitHub Actions<br/>frozen install → pnpm check<br/>format / lint / types / tests / build / dry-run"]
+    Source --> Local["Người triển khai: pnpm check local"]
+    Local --> Migration["Kiểm tra migration staging<br/>áp dụng nếu có thay đổi cần thiết"]
+    Migration --> Build["CLOUDFLARE_ENV=staging pnpm build"]
+    Build --> Dry["Dry-run: kiểm tra Worker / DB / URL"]
+    Dry --> Deploy["Người có quyền chạy Wrangler deploy staging"]
+    Deploy --> Smoke["Hosted smoke / logs / đối chiếu D1"]
+    CI --> Review["Review và merge bởi con người"]
+    Smoke --> Review
+    Review -.-> Approval["ĐỀ XUẤT: phê duyệt release production"]
+    Approval -.-> Production["ĐỀ XUẤT: cấu hình và deploy production"]
+```
+
+CI chạy trên PR và push `main`; nó không có job deploy hoặc approval environment
+của GitHub để phát hành. Deploy staging là thao tác Wrangler riêng, có thể diễn ra
+trước merge khi task cho phép để kiểm chứng. Hai nút production và các đường nét
+đứt chỉ là đề xuất; production chưa được cấu hình. Push/merge không tự đổi staging.
+
+`wrangler.json`, lockfile, migration SQL và workflow được quản lý cùng source.
+Đây là cấu hình dưới version control, chưa phải hệ thống IaC quản lý đầy đủ vòng
+đời tài nguyên: D1 hiện có được tham chiếu bằng ID; việc tạo tài nguyên, cấp quyền
+và cấp secret vẫn là thao tác riêng. Không có Terraform, pipeline CD, môi trường
+test/production hay monitoring stack bổ sung chỉ để khớp sơ đồ tham khảo AWS.
+
+Đổi Worker version không khôi phục dữ liệu D1 hoặc đảo migration. Nếu release có
+migration, cần giữ tương thích code/schema và xác định cách phục hồi dữ liệu riêng
+trước khi deploy; rollback code không phải rollback database.
+
 Ứng dụng có ba phần cấu hình khác nhau:
 
 | Thành phần     | Nguồn cấu hình  | Áp dụng ở đâu?      |
@@ -292,6 +326,54 @@ và không push Git.
 Bản cập nhật có xoá sự kiện cần migration `0004_event_soft_delete.sql`.
 Chạy migration staging trước khi deploy code mới, theo lệnh migration ở trên.
 Migration giữ nguyên các sự kiện và dữ liệu đăng ký hiện có.
+
+<a id="hosted-inspection"></a>
+
+### Xác minh staging và thu bằng chứng an toàn
+
+Các lệnh sau đọc metadata, không deploy hay đọc giá trị secret. Luôn truyền
+`--config wrangler.json --env staging` khi kiểm tra remote, kể cả sau khi build
+local đã tạo cấu hình redirect trong `dist/`:
+
+```bash
+pnpm exec wrangler whoami
+pnpm exec wrangler deployments list --config wrangler.json --env staging --json
+pnpm exec wrangler versions view <version-id> --config wrangler.json --env staging --json
+pnpm exec wrangler d1 migrations list edge-event-platform-staging --config wrangler.json --env staging --remote
+pnpm exec wrangler d1 info edge-event-platform-staging --config wrangler.json --env staging --json
+pnpm exec wrangler d1 execute edge-event-platform-staging --config wrangler.json --env staging --remote --command 'SELECT id,name FROM d1_migrations ORDER BY id' --json
+pnpm exec wrangler secret list --config wrangler.json --env staging --format json
+```
+
+Đối chiếu version đang nhận traffic, release annotation/commit, `DB` ID, hai URL,
+compatibility date/flags và migration đã áp dụng. `migrations list` chỉ báo phần
+chưa áp dụng; truy vấn `d1_migrations` mới liệt kê lịch sử đã ghi. Không dùng
+`SELECT *` trên bảng auth, session, registration hoặc đọc file secret để làm bằng chứng.
+Metadata có thể chứa email thành viên/account ID; bỏ thông tin không cần thiết
+trước khi đưa vào báo cáo. Không coi tên secret hiện diện là bằng chứng gửi email.
+
+Để theo dõi riêng các request thử, gắn một header marker không nhạy cảm vào client,
+rồi chạy trong terminal riêng và dừng bằng Ctrl+C khi xong:
+
+```bash
+pnpm exec wrangler tail --config wrangler.json --env staging --format json \
+  --header 'X-Cloud-Verification: <run-id>'
+```
+
+**Raw tail có thể chứa Cookie/Authorization.** Cấu hình `redact_query_string`
+không có nghĩa mọi header đã được che. Không đính kèm raw output vào PR/report;
+nếu lưu tạm, dùng thư mục riêng có quyền hạn chế ngoài Git rồi xóa sau xử lý.
+Chỉ giữ whitelist timestamp, method, path đã bỏ query/vé định danh, HTTP status,
+invocation outcome, version và CPU/wall time; log ứng dụng chỉ giữ event/status
+cần thiết. Không giữ body, header, raw token, ảnh QR dùng được hay URL claim.
+`ok` ở invocation có thể đi cùng HTTP 4xx đúng nghiệp vụ. Tail là quan sát tức thời,
+có thể lấy mẫu/bỏ bản ghi; nó không chứng minh trace đã được lưu hoặc alert hoạt động.
+
+Quy trình tạo dữ liệu riêng, tải nhỏ, tranh suất/check-in và cleanup thuộc
+[testing strategy](../testing/strategy.md#cloud-evaluation).
+Kết quả hosted có ngày/version cụ thể thuộc
+[cloud evaluation](../architecture/cloud-computing.md#hosted-verification-2026-11-11);
+không áp chúng cho mọi lần deploy sau này.
 
 ### Khởi tạo Cloudflare lần đầu
 

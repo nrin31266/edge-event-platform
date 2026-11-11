@@ -75,19 +75,34 @@ The ticket page is owned only by `features/tickets/`.
 
 ## Implemented foundation
 
-```text
-Browser: React client / Vite-built static assets
-          ↓ same-origin /api/*
-Cloudflare Workers runtime: Hono handler (verified locally)
-          ↓ DB binding / Drizzle and prepared SQL
-Cloudflare D1: schema and migrations (verified in local Workers/D1 tests)
+```mermaid
+flowchart LR
+    Browser["Browser: React SPA<br/>Admin / attendee / Staff<br/>QR rendered locally"]
+    subgraph Cloudflare["Cloudflare: one application deployment"]
+        Assets["Workers Static Assets<br/>Vite client build / SPA fallback"]
+        Worker["Workers edge compute<br/>Hono API + Better Auth<br/>validation / authorization"]
+    end
+    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>staging: APAC; NRT observed")]
+    Brevo["Brevo HTTPS API<br/>ticket confirmation email"]
+    Browser -->|"static routes / assets"| Assets
+    Browser -->|"same-origin /api/*; Worker first"| Worker
+    Worker -->|"typed DB binding; atomic batches"| D1
+    Worker -->|"HTTPS; server-side credentials"| Brevo
 ```
 
 React is the client application running in the browser; Vite supplies its build
 and development tooling. Hono executes inside Cloudflare Workers, the serverless
-compute platform targeted by this application. The backend is verified in the local
-Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
-require separate run evidence.
+compute platform used by this application. Local Workers/D1 tests and a separate
+staging browser/API run on 2026-11-11 verify the implemented flow. The diagram's
+D1 location describes that run, not a promise that SQL executes at every edge.
+Read replication was disabled. See the scoped results and remaining gaps in
+[Cloud Computing Alignment](cloud-computing.md#hosted-verification-2026-11-11).
+
+| Environment | Compute and data boundary                                                | Status                                                  |
+| ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Local/test  | Vite/workerd and local D1; integration tests use isolated test databases | Verified by the local gate; no cloud deployment implied |
+| Staging     | `edge-event-platform-staging` Worker and its separate D1 `DB` binding    | Hosted verification recorded for a specific version     |
+| Production  | No production Worker/database configuration in this repository           | Proposed only; not deployed or tested by this review    |
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
 show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the
@@ -309,19 +324,9 @@ Tailwind source detection is scoped to `src/react-app/` through the stylesheet's
 `source(".")` import. Documentation and vendored skills must not generate application
 utilities. Update this source scope if actual frontend templates move outside it.
 
-## Product integration direction
+## Application boundary and data placement
 
-```text
-Attendee / Staff / Admin
-          ↓
-React client (built with Vite)
-          ↓
-Cloudflare Workers: Hono modular monolith / serverless compute
-          ↓ D1 resource binding; Drizzle for SQL access
-Cloudflare D1: managed serverless SQL database
-```
-
-The intended style is a **modular monolith deployed on Cloudflare Workers**:
+The implemented style is a **modular monolith deployed on Cloudflare Workers**:
 one deployment boundary, straightforward team integration, and domain separation
 without distributed-system overhead. Business routes are modules within the same
 Worker; they do not create separate services or deployment boundaries.
@@ -334,7 +339,7 @@ and staging configuration are defined in `wrangler.json`.
 Worker execution at Cloudflare's edge does **not** imply that every D1 operation
 executes at the same edge location. Compute placement and database data location
 are separate considerations; database access can add network latency. Record the
-actual database placement and query behavior during later evaluation. See
+actual database placement and query behavior for each evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
 The frontend serves event browsing, attendee registration, QR ticket claims,
