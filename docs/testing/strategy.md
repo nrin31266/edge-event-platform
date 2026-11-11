@@ -37,6 +37,11 @@ Its version, measured results and limits belong to
 [Cloud Computing Alignment](../architecture/cloud-computing.md#hosted-verification-2026-11-11).
 It is one-time hosted evidence, not a committed browser suite or production test.
 
+The later [production conversion run](../architecture/cloud-computing.md#production-verification-2026-11-11)
+verified the renamed Worker/new D1 separately, including data reconciliation,
+workload cleanup and retirement of the old database. Historical staging numbers
+are not production measurements. The main CD run remains a postmerge check.
+
 ## Verification interface
 
 Use `pnpm check` for the complete local quality gate. Installation, individual

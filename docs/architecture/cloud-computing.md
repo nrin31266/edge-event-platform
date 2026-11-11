@@ -18,10 +18,10 @@ establishes production readiness or every workflow in the draft requirements.
 
 | Concept                | Implemented/configured                                                                                               | Observed scope / remaining evaluation                                                                                                                           |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Serverless compute     | Hono and Better Auth run in Workers; React runs in the browser.                                                      | Hosted staging requests exercised real Worker/D1 routes; no VM was provisioned by the team.                                                                     |
+| Serverless compute     | Hono and Better Auth run in Workers; React runs in the browser.                                                      | Dated staging and production requests exercised real Worker/D1 routes; no VM was provisioned.                                                                   |
 | Edge computing         | Workers serves API requests; Static Assets serves the SPA.                                                           | Client latency was measured from one workstation. No multi-region or edge-placement comparison was run.                                                         |
 | Managed SQL            | D1 schema, Drizzle queries, migrations and atomic prepared-SQL batches.                                              | Hosted D1 reported APAC, with NRT serving the reconciliation query; read replication disabled.                                                                  |
-| Resource bindings      | Typed `env.DB`, URL vars and server-side secrets in Wrangler.                                                        | Deployed version metadata matched the staging database ID and HTTPS URLs; only secret names/types were inspected.                                               |
+| Resource bindings      | Typed `env.DB`, URL vars and server-side secrets in Wrangler.                                                        | Production metadata matched the new database ID and HTTPS URLs; only secret names/types were inspected.                                                         |
 | Managed infrastructure | Cloudflare operates compute, storage and TLS; the team manages application releases and access.                      | Recovery drills, alerting and operational service objectives remain unverified.                                                                                 |
 | Deployment             | Vite packages frontend/Worker; Wrangler deploys a selected environment.                                              | Historical staging release is recorded below; production conversion is recorded separately.                                                                     |
 | Observability          | Logs, query-string redaction, traces and source-map upload enabled in config.                                        | Real-time invocation records with status, outcome, CPU/wall time and version were collected. Persisted traces/dashboard retention and alerts were not verified. |
@@ -33,6 +33,93 @@ Cloudflare provides the [Workers compute platform](https://developers.cloudflare
 [resource bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/).
 Platform capabilities alone do not establish application behavior or performance;
 use the dated evidence below and preserve its limitations.
+
+<a id="production-verification-2026-11-11"></a>
+
+## Production demo conversion and verification — 2026-11-11
+
+The official demo is now
+[production](https://edge-event-platform-production.nrin31266.workers.dev).
+Worker `edge-event-platform-production` was renamed in place, preserving its
+secrets. D1 does not expose a rename operation: a new database with the same
+production name (`a1dca68b-ccc3-4f9f-88bf-b4612ae45014`) received the original
+schema/data in the same account while a temporary maintenance Worker returned
+`503 Retry-After`. Import required schema first and parent-before-child data
+ordering; failed imports rolled back, and the source remained unchanged.
+
+Before release and again after the disposable workload was cleaned up, comparison
+of schema and all ten table datasets (including migration ledger and sequence)
+found identical SHA-256 digests/counts and zero foreign-key violations. The five
+existing migrations were preserved; no new schema migration was introduced.
+The old D1 `be7117ae-c4e1-429b-b302-d90cf4385b6c` was then deleted at the owner's
+explicit request. Existing rows were retained, not replaced with demo fixtures.
+The former hostname returned `404` without redirect; old ticket paths/tokens
+require the new hostname, and users must sign in again for host-bound cookies.
+
+The tested app release is source commit
+`f55d50cbcf12eaff353ebce980b814349b072628`, Worker version
+`97af852d-2f72-4f8f-aea9-dcd91df6a435`, deployment
+`8ef721af-e60a-467e-84cd-f753a1e57015` at 100%. This was a **manual** production
+release, with a source annotation rather than a binary/source attestation.
+Metadata matched the new D1 ID and production URL vars, compatibility date
+`2025-10-08`, `nodejs_compat`, SPA assets and Worker-first `/api/*` routing.
+Only secret names/types were inspected. Smoke status/body checks passed for the
+API, D1 `SELECT 1`, and frontend, including after deleting the old DB.
+
+### Current production workload
+
+- Disposable Admin authenticated via Better Auth; Admin draft creation/publication
+  and attendee registration used the hosted API. Staff was created by Admin API.
+  The Admin fixture was inserted in D1, so first-admin bootstrap was not tested.
+- Hosted UI: Staff login, ticket display/reload, QR decoding to the issued opaque
+  token (777 × 777 PNG), manual scanner input (`200`), duplicate input
+  (`409 TICKET_ALREADY_USED`), Admin login/analytics (one attendee, one check-in,
+  100%) and used-ticket QR removal passed. Camera/inbox delivery were not tested.
+- API negatives covered anonymous/Staff authorization, unassigned Staff, disabled
+  signup, malformed JSON/email, duplicate registration, missing/invalid ticket
+  credentials, malformed/unknown scan tokens and wrong-event scanning.
+- Capacity-one race: five distinct concurrent registrations accepted one and
+  rejected four with `EVENT_FULL`. Five concurrent scans accepted one and rejected
+  four with `TICKET_ALREADY_USED`. D1 counters, active/checked-in rows and success
+  audit rows matched one per test event. This is one bounded run, not a general
+  concurrency proof. Two accepted registrations used reserved `example.test`
+  addresses; no bulk email or inbox claim. Exact fixture IDs/accounts/sessions
+  were removed; unrelated counts and original dataset hashes were preserved.
+
+The read workload used Node 24.19.0 `fetch` from one workstation, full JSON bodies,
+40 requests per endpoint at concurrency four, one excluded warmup per endpoint,
+no retries, 20-second timeout, and nearest-rank percentiles:
+
+| Production workload        | Requests | Concurrency | p50 ms | p95 ms | System errors |
+| -------------------------- | -------: | ----------: | -----: | -----: | ------------: |
+| D1 health                  |       40 |           4 | 124.36 | 393.23 |          0/40 |
+| Test-title event discovery |       40 |           4 | 152.10 | 237.71 |          0/40 |
+| Authorized event analytics |       40 |           4 | 233.19 | 497.50 |          0/40 |
+
+All 120 measured responses were `200` (0% system/unexpected errors). Expected 4xx
+business rejections above are separate. Client latency includes network; this is
+not a saturation, cold-start, geographic, billing or before/after performance
+experiment. Header-filtered tail retained 64 records, all `ok`, zero exceptions,
+with the tested version. This is a partial invocation sample, not a request census
+or persisted trace/alert verification. Account plan/remaining quota remain
+unverified; the same published quota caveats as the historical run below apply.
+
+CI/CD is configured as PR verification only → reviewed main → same-SHA quality
+gate → serialized production deploy with migration/freshness guards → bounded
+smoke and release summary. Two dedicated CI secrets were configured: a token
+scoped to this Worker, and account D1 Read for the ledger check. The Worker token
+was rotated by the owner after a tool snapshot exposed its first value; the
+replacement was stored without retaining the value in evidence. Actual CD
+execution/credential sufficiency remain to be verified in the **postmerge main
+run**; neither PR CI nor this manual release proves CD executed.
+See [release and rollback procedures](../development/setup.md#release-flow).
+Pre-cutover Worker versions reference a deleted database and cannot be rolled
+back directly; rebuild old code against current production bindings if needed.
+
+The external handoff and `evidence-production-final-2026-11-11/` own raw sanitized
+observations, screenshots, methods, hashes, cleanup and deletion confirmation.
+Intermediate production tests on the old hostname are separate conversion evidence;
+the following older staging results have not been relabelled.
 
 <a id="hosted-verification-2026-11-11"></a>
 

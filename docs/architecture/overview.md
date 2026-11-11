@@ -82,7 +82,7 @@ flowchart LR
         Assets["Workers Static Assets<br/>Vite client build / SPA fallback"]
         Worker["Workers edge compute<br/>Hono API + Better Auth<br/>validation / authorization"]
     end
-    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>APAC; NRT observed in dated test")]
+    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>APAC primary; replication disabled")]
     Brevo["Brevo HTTPS API<br/>ticket confirmation email"]
     Browser -->|"static routes / assets"| Assets
     Browser -->|"same-origin /api/*; Worker first"| Worker
@@ -93,10 +93,10 @@ flowchart LR
 React is the client application running in the browser; Vite supplies its build
 and development tooling. Hono executes inside Cloudflare Workers, the serverless
 compute platform used by this application. Local Workers/D1 tests and a separate
-staging browser/API run on 2026-11-11 verify the implemented flow. The diagram's
-D1 location describes that run, not a promise that SQL executes at every edge.
+staging and production browser/API runs on 2026-11-11 verify the implemented flow. The diagram's
+D1 location describes a dated observation, not a promise that SQL executes at every edge.
 Read replication was disabled. See the scoped results and remaining gaps in
-[Cloud Computing Alignment](cloud-computing.md#hosted-verification-2026-11-11).
+[Cloud Computing Alignment](cloud-computing.md#production-verification-2026-11-11).
 
 | Environment     | Compute and data boundary                                  | Status                                                              |
 | --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |

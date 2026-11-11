@@ -188,7 +188,7 @@ D1 production tên `edge-event-platform-production`, binding `DB`; ID trong conf
 là nguồn chuẩn. D1 không hỗ trợ đổi tên trực tiếp: lần chuyển này tạo DB mới trong
 cùng account, chép schema/dữ liệu dưới maintenance và đối chiếu trước khi bỏ DB cũ.
 Không có môi trường staging riêng. Không reset/seed production bằng fixture local.
-Link vé cũ cần thay hostname sang URL production; path/token giữ nguyên trên cùng
+Link vé cũ cần thay hostname sang URL production; path/token giữ nguyên trên
 dữ liệu đã chuyển, còn cookie phiên gắn hostname cần đăng nhập lại. Không có redirect URL cũ.
 Kết quả kiểm chứng ở hostname cũ được giữ đúng nhãn lịch sử.
 
@@ -227,7 +227,7 @@ Job deploy chỉ chạy cho push `main`, `needs: verify` trong cùng run/SHA.
 là HEAD main bị bỏ qua ngay trước deploy. Nếu main thay đổi khi release đang chạy,
 release mới chờ job cũ kết thúc; bản cũ không thể ghi đè bản đã được job mới deploy.
 Deploy thủ công phải được phối hợp riêng, không chạy song song với Actions.
-Không force-push main. Không có approval stage hay staging stage được cấu hình.
+Không force-push main. Environment GitHub chỉ cho nhánh `main`; không có approval stage hay staging stage.
 
 **Trạng thái kiểm chứng:** workflow CD được chuẩn bị trong PR; chỉ run push main
 sau merge mới chứng minh CD thực tế. CI PR và deploy thủ công không chứng minh CD.
@@ -240,18 +240,21 @@ Không bổ sung Terraform hay môi trường phụ chỉ để giống ví dụ
 
 ### Cấp credential CI một lần
 
-Chủ tài khoản tạo **API token chuyên dụng** theo
-[hướng dẫn GitHub Actions của Cloudflare](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/).
-Giới hạn Account Resources vào đúng account; cấp Workers Scripts Edit cho deploy,
-D1 Read để đọc ledger migration. Workers Scripts Edit là quyền ở cấp account,
-không phải quyền chỉ một script; không cấp DNS/zone hoặc D1 Edit khi không cần.
-Không sao chép OAuth token đăng nhập cá nhân của Wrangler vào Actions.
-Nếu API query từ chối D1 Read, kiểm tra quyền endpoint hiện hành trước khi mở rộng.
+Chủ tài khoản tạo hai **API token chuyên dụng**, hết hạn 90 ngày và luân chuyển
+trước khi hết hạn. Không sao chép OAuth token cá nhân của Wrangler vào Actions.
 
-Tại GitHub **Settings → Environments → production**, lưu secret
-`CLOUDFLARE_API_TOKEN`; repository variable `CLOUDFLARE_ACCOUNT_ID` là account đích.
-Có thể nhập token riêng bằng `gh secret set CLOUDFLARE_API_TOKEN --env production`
-(prompt/stdin riêng, không đưa giá trị vào command/history/chat).
+- `CLOUDFLARE_API_TOKEN`: Individual Workers Editor, chỉ Worker
+  `edge-event-platform-production`; tạo ở Worker Settings → Builds → Create token.
+- `CLOUDFLARE_D1_READ_TOKEN`: D1 Read trong account đích, dùng riêng bước đọc ledger.
+  Cloudflare hiện cung cấp quyền này ở cấp account, chưa giới hạn riêng database.
+  Không cấp D1 Edit, DNS/zone hoặc quyền account khác.
+
+Lưu cả hai vào GitHub **Settings → Environments → production → Secrets**.
+Repository variable `CLOUDFLARE_ACCOUNT_ID` trỏ đúng account; không phải secret.
+Có thể dùng `gh secret set <NAME> --env production` và nhập qua prompt/stdin riêng,
+không đưa giá trị vào command/history/chat. Chỉ bước cần remote mới nhận token.
+Xem [CI auth chính thức](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
+và [D1 query permissions](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/).
 Không cần cấp bốn secret ứng dụng cho GitHub: chúng đã ở Worker.
 Thiếu credential phải dừng rõ ở bước đầu job deploy; không fallback OAuth.
 Sau merge, kiểm tra run Actions `main`, summary và URL thật; không chỉ nhìn badge PR.
@@ -288,6 +291,10 @@ backoff 2/4 giây; yêu cầu status 200 và body đúng (API, `SELECT 1`, HTML 
 Đây là kiểm tra khả dụng, không chứng minh toàn bộ schema hay workflow nghiệp vụ.
 
 ### Rollback
+
+Không rollback trực tiếp về version trước cutover D1: DB cũ đã bị xóa theo yêu cầu
+chủ dự án. Các version đó mang binding cũ. Nếu cần code cũ, rebuild với cấu hình
+production hiện tại, kiểm tra target/dry-run và deploy version mới.
 
 Xem deployment và version trước, xác nhận schema/secrets còn tương thích với code
 cũ rồi dùng `wrangler rollback <version-id> --config wrangler.json --env production`.
