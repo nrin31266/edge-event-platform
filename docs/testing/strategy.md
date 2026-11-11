@@ -7,8 +7,8 @@ client and Worker, and Wrangler deployment packaging with `--dry-run`.
 The GitHub workflow installs from the frozen lockfile and runs the same `pnpm check`.
 It also checks the production build/target/dry-run on PRs. Push main can deploy
 only after that SHA passes, using a dedicated production environment credential;
-see [release flow](../development/setup.md#release-flow). CD execution must be
-confirmed from an actual postmerge run, separately from PR CI.
+see [release flow](../development/setup.md#release-flow). The [first actual main release](../architecture/cloud-computing.md#production-delivery-2026-11-11)
+passed; verify each subsequent release separately from PR CI.
 
 Worker/D1 integration tests cover authentication, event visibility and pagination,
 registration atomicity, ticket claims, check-in, and cancellation. They run through
@@ -40,7 +40,8 @@ It is one-time hosted evidence, not a committed browser suite or production test
 The later [production conversion run](../architecture/cloud-computing.md#production-verification-2026-11-11)
 verified the renamed Worker/new D1 separately, including data reconciliation,
 workload cleanup and retirement of the old database. Historical staging numbers
-are not production measurements. The main CD run remains a postmerge check.
+are not production measurements. The separate main CD run established automatic
+delivery and postdeploy availability; it did not repeat the lifecycle/load workload.
 
 ## Verification interface
 

@@ -229,8 +229,9 @@ release mới chờ job cũ kết thúc; bản cũ không thể ghi đè bản �
 Deploy thủ công phải được phối hợp riêng, không chạy song song với Actions.
 Không force-push main. Environment GitHub chỉ cho nhánh `main`; không có approval stage hay staging stage.
 
-**Trạng thái kiểm chứng:** workflow CD được chuẩn bị trong PR; chỉ run push main
-sau merge mới chứng minh CD thực tế. CI PR và deploy thủ công không chứng minh CD.
+**Trạng thái kiểm chứng:** run push main sau merge #7 đã deploy và smoke thành công;
+xem [bằng chứng CD có ngày/SHA/version](../architecture/cloud-computing.md#production-delivery-2026-11-11).
+Mỗi release tiếp theo vẫn cần đối chiếu run/summary và URL thật. CI PR và deploy thủ công không chứng minh CD.
 Smoke thất bại sau upload không hoàn tác release: xem deployments/version trước khi
 retry hoặc rollback. Summary chạy cả khi job thất bại và ghi outcome từng bước.
 

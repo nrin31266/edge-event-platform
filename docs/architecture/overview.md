@@ -111,7 +111,8 @@ There is no separate staging pipeline.
 Old ticket paths/tokens can be used on the new hostname; sessions require login
 again. Historical tests on the old hostname are not evidence for the renamed URL.
 Delivery and rollback belong to [setup](../development/setup.md#release-flow).
-CD is prepared in this PR and requires a real postmerge main run to establish execution.
+The [first verified main CD run](cloud-computing.md#production-delivery-2026-11-11)
+passed deployment and smoke; each release retains its own SHA/version evidence.
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
 show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the
