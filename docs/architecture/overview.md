@@ -75,19 +75,43 @@ The ticket page is owned only by `features/tickets/`.
 
 ## Implemented foundation
 
-```text
-Browser: React client / Vite-built static assets
-          ↓ same-origin /api/*
-Cloudflare Workers runtime: Hono handler (verified locally)
-          ↓ DB binding / Drizzle and prepared SQL
-Cloudflare D1: schema and migrations (verified in local Workers/D1 tests)
+```mermaid
+flowchart LR
+    Browser["Browser: React SPA<br/>Admin / attendee / Staff<br/>QR rendered locally"]
+    subgraph Cloudflare["Cloudflare: one application deployment"]
+        Assets["Workers Static Assets<br/>Vite client build / SPA fallback"]
+        Worker["Workers edge compute<br/>Hono API + Better Auth<br/>validation / authorization"]
+    end
+    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>APAC primary; replication disabled")]
+    Brevo["Brevo HTTPS API<br/>ticket confirmation email"]
+    Browser -->|"static routes / assets"| Assets
+    Browser -->|"same-origin /api/*; Worker first"| Worker
+    Worker -->|"typed DB binding; atomic batches"| D1
+    Worker -->|"HTTPS; server-side credentials"| Brevo
 ```
 
 React is the client application running in the browser; Vite supplies its build
 and development tooling. Hono executes inside Cloudflare Workers, the serverless
-compute platform targeted by this application. The backend is verified in the local
-Workers/D1 runtime. Staging configuration exists; hosted deployment and behavior
-require separate run evidence.
+compute platform used by this application. Local Workers/D1 tests and a separate
+staging and production browser/API runs on 2026-11-11 verify the implemented flow. The diagram's
+D1 location describes a dated observation, not a promise that SQL executes at every edge.
+Read replication was disabled. See the scoped results and remaining gaps in
+[Cloud Computing Alignment](cloud-computing.md#production-verification-2026-11-11).
+
+| Environment     | Compute and data boundary                                  | Status                                                              |
+| --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| Local/test      | Vite/workerd and local D1; isolated test databases         | Local quality gate                                                  |
+| Production demo | `env.production`: renamed production Worker, production D1 | Manual release and scoped verification recorded in cloud evaluation |
+
+The Worker was renamed in place to `edge-event-platform-production`, preserving
+its secrets and DB binding. The official hostname uses the same production name.
+D1 was copied into `edge-event-platform-production` in the same account under
+maintenance, with schema/data reconciliation before retiring the old database.
+There is no separate staging pipeline.
+Old ticket paths/tokens can be used on the new hostname; sessions require login
+again. Historical tests on the old hostname are not evidence for the renamed URL.
+Delivery and rollback belong to [setup](../development/setup.md#release-flow).
+CD is prepared in this PR and requires a real postmerge main run to establish execution.
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
 show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the
@@ -309,19 +333,9 @@ Tailwind source detection is scoped to `src/react-app/` through the stylesheet's
 `source(".")` import. Documentation and vendored skills must not generate application
 utilities. Update this source scope if actual frontend templates move outside it.
 
-## Product integration direction
+## Application boundary and data placement
 
-```text
-Attendee / Staff / Admin
-          ↓
-React client (built with Vite)
-          ↓
-Cloudflare Workers: Hono modular monolith / serverless compute
-          ↓ D1 resource binding; Drizzle for SQL access
-Cloudflare D1: managed serverless SQL database
-```
-
-The intended style is a **modular monolith deployed on Cloudflare Workers**:
+The implemented style is a **modular monolith deployed on Cloudflare Workers**:
 one deployment boundary, straightforward team integration, and domain separation
 without distributed-system overhead. Business routes are modules within the same
 Worker; they do not create separate services or deployment boundaries.
@@ -329,12 +343,12 @@ Worker; they do not create separate services or deployment boundaries.
 D1 is accessed through `env.DB`, with Drizzle schema/query support and prepared SQL
 for conditional writes and transactions. Migrations live in `drizzle/`. The browser
 calls Worker APIs rather than connecting directly to the database. Local bindings
-and staging configuration are defined in `wrangler.json`.
+and production configuration are defined in `wrangler.json`.
 
 Worker execution at Cloudflare's edge does **not** imply that every D1 operation
 executes at the same edge location. Compute placement and database data location
 are separate considerations; database access can add network latency. Record the
-actual database placement and query behavior during later evaluation. See
+actual database placement and query behavior for each evaluation. See
 [Cloudflare's D1 data-location documentation](https://developers.cloudflare.com/d1/configuration/data-location/).
 
 The frontend serves event browsing, attendee registration, QR ticket claims,

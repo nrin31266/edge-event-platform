@@ -42,18 +42,19 @@
     }
   ],
   "env": {
-    "staging": {
+    "production": {
+      "name": "edge-event-platform-production",
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "edge-event-platform-staging",
-          "database_id": "be7117ae-c4e1-429b-b302-d90cf4385b6c",
+          "database_name": "edge-event-platform-production",
+          "database_id": "a1dca68b-ccc3-4f9f-88bf-b4612ae45014",
           "migrations_dir": "drizzle"
         }
       ],
       "vars": {
-        "APP_URL": "https://edge-event-platform-staging.nrin31266.workers.dev",
-        "BETTER_AUTH_URL": "https://edge-event-platform-staging.nrin31266.workers.dev"
+        "APP_URL": "https://edge-event-platform-production.nrin31266.workers.dev",
+        "BETTER_AUTH_URL": "https://edge-event-platform-production.nrin31266.workers.dev"
       },
       "secrets": {
         "required": [

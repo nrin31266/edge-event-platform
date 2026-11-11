@@ -7,35 +7,214 @@ workload for studying edge/serverless architecture. Its technical contribution
 should be explained through compute, managed data, deployment, operations,
 security, and measured trade-offs, alongside the application demo.
 
-This document owns course alignment and the cloud evaluation plan.
+This document owns course alignment, scoped cloud results, and remaining evaluation.
 [Architecture overview](overview.md) describes the actual system boundaries;
 [product requirements](../product/requirements.md) describe the planned workflows.
-The backend and D1 integration are verified locally. Staging configuration exists;
-hosted deployment, observability, and performance require separate evidence.
+Keep code, configuration, and observed behavior separate. The local quality gate
+and the hosted run below are evidence for their respective environments; neither
+establishes production readiness or every workflow in the draft requirements.
 
 ## Cloud Concepts Applied
 
-| Concept                     | CURRENT foundation                                                                                                   | PLANNED implementation/evaluation                                                                                                        |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Serverless Computing        | A Hono handler builds and runs in the local Workers runtime.                                                         | Deploy on Cloudflare Workers and evaluate request behavior within its managed runtime.                                                   |
-| Edge Computing              | Workers is the target platform; local smoke tests do not demonstrate remote edge execution.                          | Document deployed execution placement and measure requests from relevant client locations.                                               |
-| Managed Serverless Database | D1 schema, Drizzle queries, migrations, and local Worker/D1 integration tests exist.                                 | Evaluate hosted query behavior, limits, and data location.                                                                               |
-| Cloud Resource Bindings     | The Worker accesses D1 through the typed `DB` binding in Wrangler configuration.                                     | Verify the binding against the intended hosted database during an authorized deployment.                                                 |
-| Managed Infrastructure      | Local emulation and build tooling exist; the team has not provisioned servers or cloud resources.                    | Evaluate provider-managed compute/database operations and the team's remaining responsibilities for access, releases, and data recovery. |
-| Cloud-native Deployment     | Vite builds client/Worker artifacts; Wrangler dry runs check packaging without deployment.                           | Perform an authorized Cloudflare deployment and verify its live behavior and release configuration.                                      |
-| Observability               | Worker observability and source maps are enabled in configuration; local logs and Local Explorer support inspection. | Collect hosted request/error logs; configure and evaluate tracing where needed. Hosted observability has not been validated yet.         |
-| CI/CD                       | GitHub Actions installs from the frozen lockfile and runs verification; it has no deployment job.                    | Retain CI evidence and design an authorized delivery/release workflow when deployment is in scope.                                       |
-| Cloud Security and Secrets  | Better Auth, server-side role checks, input validation, ignored local secrets, and token hashing are implemented.    | Evaluate hosted secret management, least-privilege access, and security behavior with deployment evidence.                               |
+| Concept                | Implemented/configured                                                                                               | Observed scope / remaining evaluation                                                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Serverless compute     | Hono and Better Auth run in Workers; React runs in the browser.                                                      | Dated staging and production requests exercised real Worker/D1 routes; no VM was provisioned.                                                                   |
+| Edge computing         | Workers serves API requests; Static Assets serves the SPA.                                                           | Client latency was measured from one workstation. No multi-region or edge-placement comparison was run.                                                         |
+| Managed SQL            | D1 schema, Drizzle queries, migrations and atomic prepared-SQL batches.                                              | Hosted D1 reported APAC, with NRT serving the reconciliation query; read replication disabled.                                                                  |
+| Resource bindings      | Typed `env.DB`, URL vars and server-side secrets in Wrangler.                                                        | Production metadata matched the new database ID and HTTPS URLs; only secret names/types were inspected.                                                         |
+| Managed infrastructure | Cloudflare operates compute, storage and TLS; the team manages application releases and access.                      | Recovery drills, alerting and operational service objectives remain unverified.                                                                                 |
+| Deployment             | Vite packages frontend/Worker; Wrangler deploys a selected environment.                                              | Historical staging release is recorded below; production conversion is recorded separately.                                                                     |
+| Observability          | Logs, query-string redaction, traces and source-map upload enabled in config.                                        | Real-time invocation records with status, outcome, CPU/wall time and version were collected. Persisted traces/dashboard retention and alerts were not verified. |
+| CI and delivery        | PR quality gate; main release job after same-SHA verification, with migration/freshness guards and postdeploy smoke. | CD is prepared in this PR; actual postmerge execution remains to be verified. See [setup](../development/setup.md#release-flow).                                |
+| Security               | Better Auth, server role/assignment checks, validation, token hashes and private ticket retrieval.                   | Hosted negative tests exercised anonymous/Staff access, invalid tickets and revoked assignment. This is not a full security audit.                              |
 
 Cloudflare provides the [Workers compute platform](https://developers.cloudflare.com/workers/),
 [D1 serverless SQL](https://developers.cloudflare.com/d1/), and
 [resource bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/).
-These platform capabilities are not evidence that the planned integration or its
-performance has already been demonstrated by this project.
+Platform capabilities alone do not establish application behavior or performance;
+use the dated evidence below and preserve its limitations.
 
-## Planned Cloud Evaluation
+<a id="production-verification-2026-11-11"></a>
 
-All evaluations below are future work; no benchmark results are claimed.
+## Production demo conversion and verification — 2026-11-11
+
+The official demo is now
+[production](https://edge-event-platform-production.nrin31266.workers.dev).
+Worker `edge-event-platform-production` was renamed in place, preserving its
+secrets. D1 does not expose a rename operation: a new database with the same
+production name (`a1dca68b-ccc3-4f9f-88bf-b4612ae45014`) received the original
+schema/data in the same account while a temporary maintenance Worker returned
+`503 Retry-After`. Import required schema first and parent-before-child data
+ordering; failed imports rolled back, and the source remained unchanged.
+
+Before release and again after the disposable workload was cleaned up, comparison
+of schema and all ten table datasets (including migration ledger and sequence)
+found identical SHA-256 digests/counts and zero foreign-key violations. The five
+existing migrations were preserved; no new schema migration was introduced.
+The old D1 `be7117ae-c4e1-429b-b302-d90cf4385b6c` was then deleted at the owner's
+explicit request. Existing rows were retained, not replaced with demo fixtures.
+The former hostname returned `404` without redirect; old ticket paths/tokens
+require the new hostname, and users must sign in again for host-bound cookies.
+
+The tested app release is source commit
+`f55d50cbcf12eaff353ebce980b814349b072628`, Worker version
+`97af852d-2f72-4f8f-aea9-dcd91df6a435`, deployment
+`8ef721af-e60a-467e-84cd-f753a1e57015` at 100%. This was a **manual** production
+release, with a source annotation rather than a binary/source attestation.
+Metadata matched the new D1 ID and production URL vars, compatibility date
+`2025-10-08`, `nodejs_compat`, SPA assets and Worker-first `/api/*` routing.
+Only secret names/types were inspected. Smoke status/body checks passed for the
+API, D1 `SELECT 1`, and frontend, including after deleting the old DB.
+
+### Current production workload
+
+- Disposable Admin authenticated via Better Auth; Admin draft creation/publication
+  and attendee registration used the hosted API. Staff was created by Admin API.
+  The Admin fixture was inserted in D1, so first-admin bootstrap was not tested.
+- Hosted UI: Staff login, ticket display/reload, QR decoding to the issued opaque
+  token (777 × 777 PNG), manual scanner input (`200`), duplicate input
+  (`409 TICKET_ALREADY_USED`), Admin login/analytics (one attendee, one check-in,
+  100%) and used-ticket QR removal passed. Camera/inbox delivery were not tested.
+- API negatives covered anonymous/Staff authorization, unassigned Staff, disabled
+  signup, malformed JSON/email, duplicate registration, missing/invalid ticket
+  credentials, malformed/unknown scan tokens and wrong-event scanning.
+- Capacity-one race: five distinct concurrent registrations accepted one and
+  rejected four with `EVENT_FULL`. Five concurrent scans accepted one and rejected
+  four with `TICKET_ALREADY_USED`. D1 counters, active/checked-in rows and success
+  audit rows matched one per test event. This is one bounded run, not a general
+  concurrency proof. Two accepted registrations used reserved `example.test`
+  addresses; no bulk email or inbox claim. Exact fixture IDs/accounts/sessions
+  were removed; unrelated counts and original dataset hashes were preserved.
+
+The read workload used Node 24.19.0 `fetch` from one workstation, full JSON bodies,
+40 requests per endpoint at concurrency four, one excluded warmup per endpoint,
+no retries, 20-second timeout, and nearest-rank percentiles:
+
+| Production workload        | Requests | Concurrency | p50 ms | p95 ms | System errors |
+| -------------------------- | -------: | ----------: | -----: | -----: | ------------: |
+| D1 health                  |       40 |           4 | 124.36 | 393.23 |          0/40 |
+| Test-title event discovery |       40 |           4 | 152.10 | 237.71 |          0/40 |
+| Authorized event analytics |       40 |           4 | 233.19 | 497.50 |          0/40 |
+
+All 120 measured responses were `200` (0% system/unexpected errors). Expected 4xx
+business rejections above are separate. Client latency includes network; this is
+not a saturation, cold-start, geographic, billing or before/after performance
+experiment. Header-filtered tail retained 64 records, all `ok`, zero exceptions,
+with the tested version. This is a partial invocation sample, not a request census
+or persisted trace/alert verification. Account plan/remaining quota remain
+unverified; the same published quota caveats as the historical run below apply.
+
+CI/CD is configured as PR verification only → reviewed main → same-SHA quality
+gate → serialized production deploy with migration/freshness guards → bounded
+smoke and release summary. Two dedicated CI secrets were configured: a token
+scoped to this Worker, and account D1 Read for the ledger check. The Worker token
+was rotated by the owner after a tool snapshot exposed its first value; the
+replacement was stored without retaining the value in evidence. Actual CD
+execution/credential sufficiency remain to be verified in the **postmerge main
+run**; neither PR CI nor this manual release proves CD executed.
+See [release and rollback procedures](../development/setup.md#release-flow).
+Pre-cutover Worker versions reference a deleted database and cannot be rolled
+back directly; rebuild old code against current production bindings if needed.
+
+The external handoff and `evidence-production-final-2026-11-11/` own raw sanitized
+observations, screenshots, methods, hashes, cleanup and deletion confirmation.
+Intermediate production tests on the old hostname are separate conversion evidence;
+the following older staging results have not been relabelled.
+
+<a id="hosted-verification-2026-11-11"></a>
+
+## Hosted verification — 2026-11-11
+
+The workload was tested on
+[staging](https://edge-event-platform-staging.nrin31266.workers.dev), not production.
+Worker version `0edcd0a8-4fa4-474e-9f4a-0e8bbb122a9f` served 100% of traffic.
+Its release annotation is `PR #6 merge f3f79c1` (source commit
+`f3f79c173a0c40a0b3f0325b7c14bc9b0be0562a`); this is release metadata, not an
+independently reproducible binary-to-source attestation. Wrangler 4.155.0 reported
+compatibility date `2025-10-08`, `nodejs_compat`, the intended staging `DB` binding,
+and both HTTPS URL vars. All five migrations through `0004_event_soft_delete.sql`
+were applied; no migration or deployment was needed for this review.
+
+### Workload and integrity
+
+- Browser: Admin creates a draft, publishes it, attendee registers and opens the
+  private ticket; the rendered 777 × 777 PNG decodes to the issued opaque token.
+  Reload retrieves the same ticket. Staff submits that token through the manual
+  scanner input, succeeds once, then receives `409 TICKET_ALREADY_USED`.
+  Used-ticket UI hides QR/download; analytics displays one attendee and 100%
+  attendance. Analytics was also checked at 375 px without horizontal overflow.
+- API negatives: anonymous access `401`; Staff-to-Admin and unassigned/revoked
+  Staff `403`; disabled public signup; invalid origin; malformed JSON; invalid
+  email; draft registration; duplicate registration; missing/invalid ticket
+  token; malformed/unknown scan token; wrong-event scan; cancellation of a used
+  ticket. A browser-aborted analytics GET showed an error, then retry used the
+  real hosted API successfully. That network failure was injected at the client.
+- Last seat: five concurrent distinct registrations into capacity one produced
+  **one `201` and four `409 EVENT_FULL`**. Five concurrent check-ins of the winning
+  ticket produced **one `200` and four `409 TICKET_ALREADY_USED`**.
+- Direct hosted SQL reconciliation found one active registration, one checked-in
+  row and one success audit row for each of the two test events; counters matched.
+  These are individual five-request races, not a general concurrency proof.
+
+The temporary Admin was inserted as an isolated D1 fixture with a generated
+password, then authenticated through real Better Auth. Staff was created through
+the Admin API. This does not test first-admin bootstrap or existing-user credentials.
+Only two registrations were accepted, both using reserved `example.test` addresses;
+there was no bulk email or inbox-delivery verification. Exact test IDs were removed
+after collecting evidence, including their accounts/sessions; unrelated row counts
+were unchanged across cleanup. No production resources were accessed.
+
+### Small read workload
+
+Client measurements used Node `fetch`, consumed the complete JSON response, used
+four workers with no retries and a 20-second timeout, and excluded one warmup per
+endpoint. Each workload ran separately. Percentiles use nearest rank.
+
+| Hosted API workload                        | Measured requests | Concurrency | p50 (ms) | p95 (ms) | Unexpected/system errors |
+| ------------------------------------------ | ----------------: | ----------: | -------: | -------: | -----------------------: |
+| D1 health (`SELECT 1`)                     |                40 |           4 |   139.65 |   243.70 |                   0 / 40 |
+| Public event discovery (test-title search) |                40 |           4 |   223.88 |   263.87 |                   0 / 40 |
+| Authorized event analytics                 |                40 |           4 |   644.48 |   718.98 |                   0 / 40 |
+
+All 120 measured responses were `200`: **0% system errors and 0% unexpected
+statuses**. Three additional warmups were excluded. Expected business rejections
+in the race/negative tests are separate from this read workload. End-to-end client
+latency includes the network and differs from Worker CPU/wall time. Physical client
+location, network route, cold starts, saturation and geographic variability were
+not independently measured. Forty samples per endpoint support only this small
+demonstration; do not infer a service-level objective or maximum throughput.
+
+### Operations evidence and limits
+
+Header-filtered `wrangler tail` captured 129 invocation records for this test run,
+all with outcome `ok`, no uncaught exceptions, and the tested Worker version.
+HTTP 4xx business/authorization responses can still have invocation outcome `ok`.
+This capture is not a complete request census or the same cohort as the load
+samples. It establishes live invocation observability, not persisted distributed
+traces, an alerting system, or a retention guarantee. No application log entries
+were present in the captured records. Raw headers were discarded; retained records
+omit cookies, authorization, query strings and ticket identifiers.
+
+The run used conservative request counts after retrieving current
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+[D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
+[D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/).
+Published Free allowances include Workers 100,000 requests/day, 10 ms CPU/request;
+D1 5 million rows read/day, 100,000 rows written/day, 500 MB/database and 5 GB total.
+The account's billing plan and remaining allowance were not established; do not
+claim this deployment fits Free CPU limits or has zero cost. The tiny read/race
+workloads are not quota or billing experiments. D1 24-hour usage snapshots are
+account activity windows, not isolated per-test resource costs.
+
+Raw samples, sanitized invocation records, migration/binding metadata, SQL
+reconciliation and redacted browser screenshots are retained outside Git in
+`evidence-2026-11-11/`, beside `CLOUD_VERIFICATION_HANDOFF_VI.md`. That handoff owns
+artifact locations, PR/CI links and command outputs. Do not publish active tickets,
+raw tail output, credentials or account-member details as report evidence.
+
+## Remaining Cloud Evaluation
+
+The dated run above is complete within its scope. Broader evaluation remains:
 
 - **API latency:** Collect p50/p95 where the sample size and workload make them
   meaningful. Record client location, request count, traffic pattern, payload,
@@ -58,12 +237,13 @@ All evaluations below are future work; no benchmark results are claimed.
   compute, storage, and query usage where available. Separate estimates from
   actual billed evidence and explain the workload behind each comparison.
 
-The [testing strategy](../testing/strategy.md#cloud-evaluation-planned) describes
-how cloud checks fit alongside planned integration and end-to-end tests.
+The [testing strategy](../testing/strategy.md#cloud-evaluation) owns the repeatable
+hosted procedure and the distinction between local, hosted and future checks.
 
 ## Architecture Trade-offs
 
-These are design and future evaluation questions, not experimentally proven findings:
+These are analytical trade-offs and remaining evaluation questions; the small
+hosted run does not experimentally prove every operational benefit:
 
 - **Runtime and platform limits:** Check the current
   [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and
@@ -87,6 +267,9 @@ These are design and future evaluation questions, not experimentally proven find
   Label an analytical comparison as such if no equivalent VPS experiment is run.
 
 ## Academic Evidence to Collect
+
+Use the dated run and handoff for evidence already collected; the list below is
+also a checklist for future releases, not a claim that every item was verified.
 
 - An architecture diagram that separates browser/client, Worker compute, and D1 data placement.
 - Actual D1 schema and migration history when implemented.

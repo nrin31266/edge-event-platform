@@ -64,7 +64,7 @@
     "cf-typegen": "wrangler types",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply edge-event-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply edge-event-db --remote",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --config wrangler.json --env production --remote",
     "db:query": "wrangler d1 execute edge-event-db --local",
     "db:reset:local": "node scripts/reset-local-d1.mjs",
     "db:seed:local": "wrangler d1 execute edge-event-db --local --file=scripts/fixtures/local-d1-seed.sql",
@@ -72,10 +72,11 @@
     "db:studio": "drizzle-kit studio",
     "test:integration": "vitest run",
     "test:react": "vitest run --config vitest.react.config.ts",
-    "test:tooling": "node --test scripts/reset-local-d1.test.mjs",
+    "test:tooling": "node --test scripts/*.test.mjs",
     "test:demo": "node scripts/test-demo.mjs",
     "preview": "pnpm build && vite preview",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "build:production": "CLOUDFLARE_ENV=production vite build && node scripts/release.mjs target && wrangler deploy --dry-run"
   },
   "type": "module"
 }

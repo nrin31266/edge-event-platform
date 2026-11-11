@@ -177,264 +177,186 @@ accessibility; kiểm tra component thực sự được sửa hoặc dùng cho 
 
 ## Biến môi trường và secrets
 
-### Hiểu đúng trước khi deploy
+### Môi trường local → production
 
-Deploy là đưa bản build từ máy lên Cloudflare để ứng dụng chạy trên Internet.
-`pnpm dev` chỉ chạy trên máy; sửa file hay push Git chưa làm bản Cloudflare đổi.
-CI hiện tại chỉ kiểm tra code, không tự deploy.
+Local dùng Vite/workerd và D1 local, URL localhost, ID D1 placeholder toàn số 0.
+`env.production` là môi trường demo chính thức, Worker
+`edge-event-platform-production` tại
+<https://edge-event-platform-production.nrin31266.workers.dev>.
+Worker đã được đổi tên trực tiếp qua Dashboard, giữ secrets và binding.
+D1 production tên `edge-event-platform-production`, binding `DB`; ID trong config
+là nguồn chuẩn. D1 không hỗ trợ đổi tên trực tiếp: lần chuyển này tạo DB mới trong
+cùng account, chép schema/dữ liệu dưới maintenance và đối chiếu trước khi bỏ DB cũ.
+Không có môi trường staging riêng. Không reset/seed production bằng fixture local.
+Link vé cũ cần thay hostname sang URL production; path/token giữ nguyên trên
+dữ liệu đã chuyển, còn cookie phiên gắn hostname cần đăng nhập lại. Không có redirect URL cũ.
+Kết quả kiểm chứng ở hostname cũ được giữ đúng nhãn lịch sử.
 
-Ứng dụng có ba phần cấu hình khác nhau:
+| Thành phần                 | Nguồn cấu hình                  | Phạm vi             |
+| -------------------------- | ------------------------------- | ------------------- |
+| Worker, DB binding/ID, URL | `wrangler.json`                 | Build và deploy     |
+| Secret local               | `.dev.vars` (ignored)           | Máy phát triển      |
+| Secret ứng dụng hosted     | Cloudflare                      | Worker hiện có      |
+| Credential deploy CI       | GitHub environment `production` | Chỉ job deploy main |
 
-| Thành phần     | Nguồn cấu hình  | Áp dụng ở đâu?      |
-| -------------- | --------------- | ------------------- |
-| URL, tên/ID D1 | `wrangler.json` | Bản build và deploy |
-| Secret local   | `.dev.vars`     | Máy phát triển      |
-| Secret staging | Cloudflare      | Worker staging      |
+`secrets.required` chỉ khai báo tên; `.dev.vars` không tự upload lên Cloudflare.
+Không đưa secret vào `vars`, `VITE_*`, Git, tham số dòng lệnh hoặc log.
+File `.dev.vars.production`, nếu dùng, thay toàn bộ `.dev.vars`, không lấy bù khóa.
+Không cần file này cho CI hay deploy thông thường; secrets hosted được giữ lại.
 
-**Có đủ biến trong `.dev.vars` không có nghĩa Cloudflare đã có chúng.**
-Deploy thông thường không upload file này. `secrets.required` trong Wrangler chỉ
-khai báo **tên** cần có, không chứa hoặc tự tạo **giá trị** secret.
+<a id="release-flow"></a>
 
-Cấu hình hiện tại của dự án:
+### CI/CD và phát hành
 
-- **Local:** cấu hình ở cấp ngoài cùng của `wrangler.json`, dùng localhost
-  và D1 ID toàn số 0. ID này chỉ là placeholder, không deploy được lên Cloudflare.
-- **Staging:** cấu hình trong `env.staging`, Worker `edge-event-platform-staging`,
-  dùng D1 thật cùng tên. Đây là môi trường đã được triển khai của nhóm.
-- **Production:** chưa được cấu hình.
-
-Nếu cập nhật staging hiện có, dùng [quy trình cập nhật](#cập-nhật-staging-đã-có).
-Chỉ đọc [khởi tạo lần đầu](#khởi-tạo-cloudflare-lần-đầu) khi chưa có tài nguyên
-hoặc đang chuyển sang tài khoản Cloudflare mới.
-
-### Chạy local
-
-```bash
-cp .dev.vars.example .dev.vars
+```mermaid
+flowchart TD
+    PR["Pull request"] --> GatePR["Frozen install → pnpm check<br/>production build / target check / dry-run"]
+    GatePR --> Review["Con người review và merge"]
+    Review --> Main["Push main: quality gate cùng SHA"]
+    Main --> Build["Job production tuần tự<br/>build production / dry-run"]
+    Build --> Migration["Đọc ledger D1<br/>pending hoặc schema lạ → dừng"]
+    Migration --> Fresh["So SHA với main<br/>commit cũ → bỏ qua"]
+    Fresh --> Deploy["Wrangler deploy bằng CI API token"]
+    Deploy --> Smoke["Retry giới hạn: API / D1 / frontend"]
+    Smoke --> Summary["Summary: SHA / version / URL / outcome"]
 ```
 
-Mở `.dev.vars`, đặt `BETTER_AUTH_SECRET` dài ít nhất 32 ký tự và
-`INITIAL_ADMIN_BOOTSTRAP_TOKEN` ngẫu nhiên. Giữ đủ bốn tên secret:
+Workflow nằm ở `.github/workflows/ci.yml`. PR không nhận credential deploy.
+Job deploy chỉ chạy cho push `main`, `needs: verify` trong cùng run/SHA.
+`production-release` serialize deploy, không cancel job đang upload. SHA không còn
+là HEAD main bị bỏ qua ngay trước deploy. Nếu main thay đổi khi release đang chạy,
+release mới chờ job cũ kết thúc; bản cũ không thể ghi đè bản đã được job mới deploy.
+Deploy thủ công phải được phối hợp riêng, không chạy song song với Actions.
+Không force-push main. Environment GitHub chỉ cho nhánh `main`; không có approval stage hay staging stage.
 
-- `BETTER_AUTH_SECRET`: khóa bảo vệ phiên đăng nhập.
-- `BREVO_API_KEY`: khóa gửi email qua Brevo.
-- `BREVO_FROM_EMAIL`: địa chỉ người gửi đã xác minh trong Brevo.
-- `INITIAL_ADMIN_BOOTSTRAP_TOKEN`: token tạo tài khoản admin đầu tiên.
+**Trạng thái kiểm chứng:** workflow CD được chuẩn bị trong PR; chỉ run push main
+sau merge mới chứng minh CD thực tế. CI PR và deploy thủ công không chứng minh CD.
+Smoke thất bại sau upload không hoàn tác release: xem deployments/version trước khi
+retry hoặc rollback. Summary chạy cả khi job thất bại và ghi outcome từng bước.
 
-Local có thể để trống hai biến Brevo để mô phỏng email.
-Muốn gửi thật, xem [thiết lập Brevo](#ticket-email-with-brevo).
-Sau khi sửa biến local, khởi động lại `pnpm dev`.
+Wrangler, migration SQL, lockfile và workflow được version control; D1 hiện có
+được tham chiếu bằng ID. Đây chưa phải IaC quản lý toàn bộ vòng đời tài nguyên.
+Không bổ sung Terraform hay môi trường phụ chỉ để giống ví dụ AWS.
 
-Nếu có `.dev.vars.staging`, file đó thay thế **toàn bộ** `.dev.vars` khi dùng
-staging; các khóa thiếu không được lấy bù. Không cần tạo file này để deploy.
-`.dev.vars*` và `.env*` đã được Git bỏ qua, trừ các file ví dụ an toàn.
-Không đưa secret vào `VITE_*`, code trình duyệt, log hoặc Git.
+### Cấp credential CI một lần
 
-D1 local và D1 staging là hai kho dữ liệu riêng. Dùng `pnpm db:migrate:local`
-để cập nhật schema local mà giữ dữ liệu. `pnpm db:prepare:local` xóa dữ liệu local,
-chạy migration rồi thêm dữ liệu demo; không dùng dữ liệu demo đó cho staging.
+Chủ tài khoản tạo hai **API token chuyên dụng**, hết hạn 90 ngày và luân chuyển
+trước khi hết hạn. Không sao chép OAuth token cá nhân của Wrangler vào Actions.
 
-### Cập nhật staging đã có
+- `CLOUDFLARE_API_TOKEN`: Individual Workers Editor, chỉ Worker
+  `edge-event-platform-production`; tạo ở Worker Settings → Builds → Create token.
+- `CLOUDFLARE_D1_READ_TOKEN`: D1 Read trong account đích, dùng riêng bước đọc ledger.
+  Cloudflare hiện cung cấp quyền này ở cấp account, chưa giới hạn riêng database.
+  Không cấp D1 Edit, DNS/zone hoặc quyền account khác.
 
-Dùng quy trình này khi Worker, D1 và bốn secret đã có trên Cloudflare.
-Không cần `.env.staging.secrets.json` hay nhập lại secret mỗi lần deploy.
+Lưu cả hai vào GitHub **Settings → Environments → production → Secrets**.
+Repository variable `CLOUDFLARE_ACCOUNT_ID` trỏ đúng account; không phải secret.
+Có thể dùng `gh secret set <NAME> --env production` và nhập qua prompt/stdin riêng,
+không đưa giá trị vào command/history/chat. Chỉ bước cần remote mới nhận token.
+Xem [CI auth chính thức](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
+và [D1 query permissions](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/).
+Không cần cấp bốn secret ứng dụng cho GitHub: chúng đã ở Worker.
+Thiếu credential phải dừng rõ ở bước đầu job deploy; không fallback OAuth.
+Sau merge, kiểm tra run Actions `main`, summary và URL thật; không chỉ nhìn badge PR.
 
-**1. Kiểm tra code trên máy.**
+### Migration có kiểm soát và deploy thủ công
+
+Chạy từ checkout đã review, Node theo `.node-version`, pnpm theo `package.json`:
 
 ```bash
 pnpm check
+pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production --remote
 ```
 
-**2. Nếu có migration mới, kiểm tra rồi áp dụng lên D1 staging.**
+Nếu pending: review SQL, tác động dữ liệu, tương thích code cũ/mới và kế hoạch phục
+hồi trước khi người có quyền chạy `pnpm db:migrate:remote`. Script đó trỏ đúng DB
+production, không còn placeholder local. **CD chỉ kiểm tra, không apply migration**.
+Không reset/seed production bằng fixture local. Không có migration schema mới trong lần chuyển này. Việc chuyển DB dùng export/import
+đã kiểm chứng riêng; CD không thực hiện copy hay xóa database.
 
 ```bash
-pnpm exec wrangler d1 migrations list edge-event-platform-staging \
-  --config wrangler.json --env staging --remote
-pnpm exec wrangler d1 migrations apply edge-event-platform-staging \
-  --config wrangler.json --env staging --remote
+pnpm build:production
+node scripts/release.mjs migrations
+pnpm exec wrangler deploy --tag git-<short-sha> --message 'Manual production release <full-sha>'
+node scripts/release.mjs smoke
 ```
 
-Có thể bỏ bước này nếu không thay đổi database. Migration xóa/đổi dữ liệu cần
-kế hoạch chuyển đổi tương thích với code đang chạy. Không dùng
-`pnpm db:migrate:remote` cho staging: script đó đang trỏ cấu hình D1 placeholder.
+`build:production` chọn `CLOUDFLARE_ENV=production` ngay lúc Vite build, kiểm tra
+cấu hình sinh ra khớp tên Worker, DB ID và hai HTTPS URL, rồi dry-run. Chọn env chỉ
+ở bước deploy không sửa được bản build local. `pnpm check` build local lại, nên
+phải chạy **trước** build production; sửa code/config thì phải build lại.
+`pnpm deploy` chỉ upload bản build cuối; luôn dùng chuỗi kiểm tra trên.
+Smoke GET ba endpoint, timeout 10 giây/request, tối đa ba lần mỗi endpoint,
+backoff 2/4 giây; yêu cầu status 200 và body đúng (API, `SELECT 1`, HTML SPA).
+Đây là kiểm tra khả dụng, không chứng minh toàn bộ schema hay workflow nghiệp vụ.
 
-**3. Build đúng môi trường, xem thử gói deploy rồi deploy thật.**
+### Rollback
+
+Không rollback trực tiếp về version trước cutover D1: DB cũ đã bị xóa theo yêu cầu
+chủ dự án. Các version đó mang binding cũ. Nếu cần code cũ, rebuild với cấu hình
+production hiện tại, kiểm tra target/dry-run và deploy version mới.
+
+Xem deployment và version trước, xác nhận schema/secrets còn tương thích với code
+cũ rồi dùng `wrangler rollback <version-id> --config wrangler.json --env production`.
+Chạy lại smoke và kiểm tra luồng bị ảnh hưởng. Xem
+[giới hạn rollback chính thức](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/).
+Rollback Worker không đảo migration, dữ liệu, secret hoặc dịch vụ ngoài như email.
+D1 Time Travel/phục hồi phải được đánh giá và thao tác riêng theo quyền, cửa sổ lưu
+giữ và tác động ghi mới; chưa diễn tập restore trên dữ liệu dùng chung.
+
+<a id="hosted-inspection"></a>
+
+### Xác minh hosted và thu bằng chứng an toàn
+
+Dùng config nguồn và env rõ ràng khi đọc metadata, tránh redirect từ build local:
 
 ```bash
-CLOUDFLARE_ENV=staging pnpm build
-pnpm run deploy --dry-run
-pnpm run deploy
+pnpm exec wrangler deployments list --config wrangler.json --env production --json
+pnpm exec wrangler versions view <version-id> --config wrangler.json --env production --json
+pnpm exec wrangler d1 info DB --config wrangler.json --env production --json
+pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production --remote
+pnpm exec wrangler secret list --config wrangler.json --env production --format json
+pnpm exec wrangler tail --config wrangler.json --env production --format json --header 'X-Cloud-Verification:<run-id>'
 ```
 
-Chỉ chạy dòng tiếp theo khi dòng trước thành công. Trước lệnh deploy thật,
-kiểm tra output dry run: D1 phải là `edge-event-platform-staging`, hai URL phải
-là URL staging, không phải localhost. Dry run kiểm tra gói build; nó không xác
-nhận database tồn tại hay secret trên Cloudflare đã đủ.
+Chỉ lưu metadata cần thiết: SHA annotation, version/deployment, binding, compatibility,
+secret **names/types**. Không lưu giá trị secret, cookies, Authorization, token vé,
+URL claim hoặc QR chưa che. Tail có thể chứa headers và query string nhạy cảm:
+lọc và sanitize trước khi giữ bằng chứng ngoài repo. Tail có thể lấy mẫu/bỏ record;
+không đồng nghĩa trace lưu bền hay alert hoạt động. Thủ tục workload/cleanup thuộc
+[testing strategy](../testing/strategy.md#cloud-evaluation); kết quả có ngày/version
+thuộc [cloud evaluation](../architecture/cloud-computing.md).
 
-`CLOUDFLARE_ENV=staging` chọn môi trường **lúc build**. Vite tạo cấu hình trong
-`dist/` và Wrangler dùng cấu hình đó khi deploy. Không sửa file trong `dist/`.
-`pnpm check` cũng build lại, nên phải chạy **trước** bản build staging này.
-Nếu sửa code hoặc `wrangler.json` sau bước build, phải build staging lại.
-Đặt `CLOUDFLARE_ENV` chỉ ở lệnh deploy không đổi được môi trường của bản đã build.
+### Thay đổi cấu hình và secrets
 
-**4. Kiểm tra bản vừa triển khai.**
+URL/binding sửa trong `env.production` của Wrangler, không chỉ Dashboard.
+Khi đổi binding/tên biến, chạy `pnpm cf-typegen`, typecheck và quality gate rồi build
+production. Env không kế thừa `vars`/D1 từ local. Không hand-edit generated types.
 
-Wrangler in URL và version khi deploy thành công. Mở
-[staging](https://edge-event-platform-staging.nrin31266.workers.dev),
-kiểm tra `/api/`, `/events` và đăng nhập admin. Nếu thay đổi gửi email,
-kiểm tra thêm luồng đăng ký và email thật theo hướng dẫn Brevo.
-
-Cloudflare nhận frontend, Worker và cấu hình binding qua API của Wrangler,
-rồi kích hoạt phiên bản mới. Các secret đã lưu được giữ lại và cấp cho Worker.
-Deploy code không tự chạy migration, không chép dữ liệu local lên D1,
-và không push Git.
-
-Bản cập nhật có xoá sự kiện cần migration `0004_event_soft_delete.sql`.
-Chạy migration staging trước khi deploy code mới, theo lệnh migration ở trên.
-Migration giữ nguyên các sự kiện và dữ liệu đăng ký hiện có.
-
-### Khởi tạo Cloudflare lần đầu
-
-**Bỏ qua phần này nếu đang cập nhật staging hiện có của nhóm.**
-Tài khoản hoặc môi trường mới không tự có D1, dữ liệu hay secret của môi trường cũ.
-
-**1. Đăng nhập tài khoản được phép triển khai.**
+Đổi secret hiện có qua prompt riêng:
 
 ```bash
-pnpm exec wrangler login
-pnpm exec wrangler whoami
+pnpm exec wrangler secret put BREVO_API_KEY --config wrangler.json --env production
 ```
 
-Kiểm tra đúng tài khoản Cloudflare. Quyền GitHub không thay thế quyền Cloudflare.
-Với staging của nhóm, xin quyền truy cập tài khoản hiện có, không tạo D1 thay thế.
+`secret put` tạo version/deploy ngay với code hiện có; phối hợp để tránh chồng CD.
+Nếu code mới cần secret mới, thêm **tên** vào required config/local example, tạo types,
+kiểm tra rồi upload cùng code bằng `--secrets-file` JSON tạm (ignored), giữ file private
+và xóa sau khi lưu vào nơi quản lý credential. Không in file. Chỉ xóa secret cũ sau
+khi xác nhận code không còn dùng. Không cấp lại secrets nếu chỉ đổi env logic.
 
-**2. Chuẩn bị D1 và URL trong `wrangler.json`.**
+Với tài khoản hoàn toàn mới, cần tạo D1, cập nhật ID/Worker/URL và cấp bốn secret
+ứng dụng riêng trước release đầu tiên; không thực hiện quy trình này cho tài nguyên
+nhóm đang có. Tạo Admin đầu tiên bằng [bootstrap](#api-documentation-and-production-bootstrap)
+chỉ khi database chưa có Admin.
 
-Chỉ khi tài khoản mới chưa có database, tạo một D1:
+### Khi release lỗi
 
-```bash
-pnpm exec wrangler d1 create edge-event-platform-staging
-```
-
-Lấy `database_id` trả về, cập nhật trong `env.staging.d1_databases`;
-giữ binding là `DB` và `migrations_dir` là `drizzle`.
-Đặt `APP_URL` và `BETTER_AUTH_URL` trong `env.staging.vars` thành URL Worker
-của tài khoản mới. Xem subdomain tại **Workers & Pages** trong Cloudflare Dashboard.
-Tên Worker staging là `edge-event-platform-staging`.
-Không dùng URL localhost hoặc ID D1 toàn số 0.
-
-Sau khi cấu hình xong:
-
-```bash
-pnpm cf-typegen
-pnpm check
-pnpm exec wrangler d1 migrations apply edge-event-platform-staging \
-  --config wrangler.json --env staging --remote
-```
-
-**3. Cấp bốn secret cho bản deploy đầu tiên.**
-
-Cloudflare chưa có giá trị secret nên phải cung cấp chúng.
-Một cách là upload cùng code bằng file tạm `.env.deploy.secrets.json`.
-Tạo file bằng editor và thay **tất cả** giá trị ví dụ dưới đây bằng giá trị thật:
-
-```json
-{
-  "BETTER_AUTH_SECRET": "replace-with-a-random-secret-at-least-32-characters",
-  "BREVO_API_KEY": "replace-with-a-brevo-api-key",
-  "BREVO_FROM_EMAIL": "verified-sender@example.com",
-  "INITIAL_ADMIN_BOOTSTRAP_TOKEN": "replace-with-a-random-bootstrap-token"
-}
-```
-
-Dùng khóa riêng cho staging và người gửi Brevo đã xác minh.
-File tạm này đã khớp quy tắc Git ignore `.env*`; không commit hay in nội dung
-vào log. Nó chỉ là đầu vào upload, không phải file bắt buộc của ứng dụng.
-Không lấy nguyên cấu hình email mô phỏng local để dùng cho staging.
-
-```bash
-CLOUDFLARE_ENV=staging pnpm build
-pnpm run deploy --dry-run --secrets-file .env.deploy.secrets.json
-pnpm run deploy --secrets-file .env.deploy.secrets.json
-```
-
-Chỉ tiếp tục khi từng lệnh thành công. Sau deploy, xem tên secret đã lưu
-(lệnh này không hiển thị giá trị):
-
-```bash
-pnpm exec wrangler secret list \
-  --config wrangler.json --env staging --format json
-```
-
-Khi đã đủ bốn tên, lưu giá trị trong nơi quản lý thông tin đăng nhập an toàn
-rồi xóa file tạm. Từ lần cập nhật sau, dùng quy trình staging thông thường,
-không cần `--secrets-file`. Cloudflare vẫn giữ secret sau khi xóa file trên máy.
-
-Kiểm tra URL vừa deploy, rồi [tạo admin đầu tiên](#api-documentation-and-staging-bootstrap).
-Database mới không có sẵn tài khoản hay sự kiện của môi trường cũ.
-
-### Thay đổi biến sau khi đã deploy
-
-**Đổi cấu hình thường**, ví dụ URL ứng dụng:
-
-1. Sửa `env.staging.vars` trong `wrangler.json`, giữ các biến vẫn đang dùng.
-2. Nếu thêm/đổi tên biến, chạy `pnpm cf-typegen` và `pnpm typecheck`.
-3. Build staging rồi dry run và deploy như quy trình cập nhật ở trên.
-
-Staging không kế thừa `vars` ở cấp ngoài cùng. Thêm biến chỉ vào cấu hình local
-không làm staging có biến đó. Muốn dùng local thì khai báo ở cấu hình local nữa.
-Giữ cấu hình thường trong Wrangler: sửa riêng trên Dashboard có thể bị lần deploy
-sau ghi đè. Không khai báo tên secret trong `vars`.
-
-**Đổi giá trị một secret đã có**, ví dụ thay khóa Brevo:
-
-```bash
-pnpm exec wrangler secret put BREVO_API_KEY \
-  --config wrangler.json --env staging
-```
-
-Nhập giá trị tại prompt, không viết giá trị vào dòng lệnh.
-`secret put` tạo phiên bản và deploy **ngay** với code hiện đang có trên Cloudflare.
-Nếu chỉ đổi giá trị và code hiện tại dùng được giá trị mới, không cần build lại.
-Các secret khác vẫn được giữ. Sửa `.dev.vars` chỉ thay đổi local.
-
-**Thêm một secret mới mà code cần dùng:**
-
-1. Thêm tên vào cả `secrets.required` và `env.staging.secrets.required`;
-   giữ các tên hiện có. Thêm giá trị local vào `.dev.vars`, thêm placeholder an toàn
-   vào `.dev.vars.example` (và cập nhật `.dev.vars.staging` nếu đang dùng).
-2. Chạy `pnpm cf-typegen` và `pnpm check`.
-3. Tạo file tạm như phần khởi tạo, chỉ chứa secret mới hoặc giá trị cần đổi.
-   Build staging rồi deploy với `--secrets-file` để code và secret đổi cùng lúc.
-4. Kiểm tra tên bằng `secret list`, lưu giá trị an toàn rồi xóa file tạm.
-
-Những secret không có trong file upload vẫn được giữ trên Cloudflare.
-Cũng dùng cách upload cùng code này nếu đổi giá trị khiến code cũ không chạy được.
-
-**Đổi tên hoặc bỏ secret:** sửa code để không còn dùng tên cũ, bỏ khai báo tên cũ
-khỏi config và các file local/ví dụ, tạo lại types, kiểm tra rồi build và deploy.
-Với đổi tên, cấp tên mới cùng bản code mới. Chỉ khi bản đó đã chạy ổn mới xóa
-secret cũ trên Cloudflare (`OLD_SECRET` là tên cần xóa):
-
-```bash
-pnpm exec wrangler secret delete OLD_SECRET \
-  --config wrangler.json --env staging
-```
-
-Lệnh xóa cũng deploy ngay; không xóa secret còn được bản đang chạy sử dụng.
-
-### Khi deploy lỗi
-
-- **D1 ID toàn số 0 hoặc URL localhost trong output:** đang dùng bản build local.
-  Build lại bằng `CLOUDFLARE_ENV=staging pnpm build`, rồi deploy bản đó.
-- **Database không tồn tại dù đã chọn staging:** kiểm tra tài khoản đang đăng nhập
-  và `env.staging.d1_databases`; ID phải thuộc tài khoản đó.
-- **Thiếu required secret:** `.dev.vars` chưa đủ để cấp secret cho Cloudflare.
-  Dùng `secret list` kiểm tra tên; cấp giá trị bằng quy trình ở trên.
-- **Cảnh báo tên vừa là var vừa là secret:** bỏ tên đó khỏi `vars`, giữ trong
-  `secrets.required`, build lại rồi deploy. Không xóa remote secret đang được dùng.
-- **Thêm biến nhưng staging không nhận:** kiểm tra đúng `env.staging`, đã upload
-  giá trị secret nếu cần, và đã build lại sau khi sửa cấu hình.
+- Sai DB/URL/Worker: build lại production; không deploy bản local.
+- Migration pending: review và apply thủ công, không bỏ guard.
+- Thiếu CI credential: chủ account cấp token riêng và cấu hình GitHub environment.
+- Smoke fail: xem deployment/version, logs và body lỗi trước khi retry/rollback.
+- Thiếu required secret: kiểm tra **tên** bằng `secret list`, cấp qua prompt riêng.
 
 Tham khảo chính thức: [secrets][cf-secrets], [chọn môi trường Vite][cf-vite-env],
 [cấu hình là nguồn chuẩn][cf-config], [upload secret cùng code][cf-secret-upload].
@@ -461,7 +383,7 @@ Worker gọi HTTPS API của Brevo bằng `fetch`, không dùng SMTP client ho�
 4. Kiểm tra Brevo đã bật transactional sending. Nếu chưa, yêu cầu Brevo hỗ trợ
    kích hoạt. Khởi động lại dev server sau khi sửa cấu hình local.
 
-Với staging, lưu hai biến Brevo thành secret trên Cloudflare theo quy trình deploy
+Với production, lưu hai biến Brevo thành secret trên Cloudflare theo quy trình deploy
 ở trên. Những lần deploy code sau dùng lại secret đã lưu, không cần file secret.
 Không đưa địa chỉ gửi cá nhân hoặc API key vào `wrangler.json` hay code frontend.
 Giữ `BREVO_API_KEY=""` nếu muốn mô phỏng email local.
@@ -597,7 +519,7 @@ Xem [smoke test quản lý sự kiện](../testing/strategy.md#admin-event-manag
 | `staff@example.com` | `LocalDemo!2026` | staff |
 
 Các thông tin công khai này chỉ dành cho fixture local, không dùng trên
-staging/production. Fixture lưu password hash của Better Auth,
+production. Fixture lưu password hash của Better Auth,
 không lưu mật khẩu dạng text hoặc bearer session cố định.
 
 Trong Swagger, mở **Auth → POST /api/auth/sign-in/email → Try it out**,
@@ -654,11 +576,11 @@ không tác động người dùng local khác.
 
 `pnpm db:prepare:local` khác với seed: nó xóa **toàn bộ** D1 local trước khi migrate
 và seed lại. Chỉ dùng khi chấp nhận bỏ dữ liệu local. Không áp dụng fixture lên
-remote; staging dùng bootstrap riêng bên dưới.
+remote; production dùng bootstrap riêng bên dưới.
 
-<a id="api-documentation-and-staging-bootstrap"></a>
+<a id="api-documentation-and-production-bootstrap"></a>
 
-## Tài liệu API và tạo Admin đầu tiên trên staging
+## Tài liệu API và tạo Admin đầu tiên trên production
 
 Chạy `pnpm dev`, mở `/api/docs` để dùng Swagger UI.
 OpenAPI 3.0.3 dạng JSON nằm ở `/api/openapi.json`.
@@ -690,10 +612,10 @@ Mỗi operation nêu rõ cần Admin, Staff, quyền công khai hay bootstrap to
 DTO đăng ký và claim vé nằm ở [shared API types](../../src/shared/types/api.ts);
 xem thêm [backend design](../architecture/backend-design.md#45-danh-sách-endpoints-nghiệp-vụ-sự-kiện--đăng-ký).
 
-Để tạo Admin đầu tiên trên staging:
+Để tạo Admin đầu tiên trên production:
 
-1. Lưu `INITIAL_ADMIN_BOOTSTRAP_TOKEN` riêng cho staging thành secret Cloudflare.
-2. Mở `/api/docs` trên staging, nhập token vào **Authorize → bootstrapToken**.
+1. Lưu `INITIAL_ADMIN_BOOTSTRAP_TOKEN` riêng cho production thành secret Cloudflare.
+2. Mở `/api/docs` trên production, nhập token vào **Authorize → bootstrapToken**.
 3. Gọi `POST /api/internal/bootstrap-admin` với `name`, `email` và `password`.
 4. Đăng nhập Admin vừa tạo; sau đó đổi bootstrap secret sang giá trị ngẫu nhiên
    mới. Giữ tên secret trong cấu hình vì deploy yêu cầu tên này.
@@ -712,7 +634,7 @@ credential/session liên quan. Nếu cleanup lỗi, log có
 Local và `pnpm check` dùng Workers runtime local và deployment dry run,
 không cần tài khoản Cloudflare hay tài nguyên production.
 Chỉ cần đăng nhập và quyền Cloudflare khi công việc yêu cầu dùng remote,
-staging hoặc deploy. Trưởng nhóm phối hợp cấp quyền;
+production hoặc deploy. Trưởng nhóm phối hợp cấp quyền;
 không tự tạo tài nguyên cá nhân chỉ để bắt đầu phát triển.
 `pnpm deploy` thay đổi bản chạy trên Cloudflare, không phải bước cài môi trường local.
 
@@ -786,7 +708,8 @@ Xem [hướng dẫn agent tooling](agents.md) để chọn skill phù hợp.
 Không coi công việc hoàn tất chỉ vì agent nói đã xong.
 
 CI dùng `.node-version`, pnpm đã cố định, frozen lockfile và `pnpm check`.
-CI không deploy và không cần credential Cloudflare.
+PR chỉ kiểm tra; push main qua gate mới deploy bằng credential riêng.
+Xem [CI/CD](#release-flow) và bước cấp credential trước khi merge.
 Quality gate gồm tooling test và integration test Worker/D1.
 Muốn xác nhận CI trên GitHub, xem run thực tế; kết quả local không chứng minh CI
 đã chạy thành công. Push, deploy và thay đổi tài nguyên remote cần được cho phép

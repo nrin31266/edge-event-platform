@@ -28,3 +28,84 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Verify quality gate and integration tests
         run: pnpm check
+      - name: Validate production build and dry-run target
+        run: pnpm build:production
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    # Do not cancel a release after upload has started. Queued stale SHAs are skipped below.
+    concurrency:
+      group: production-release
+      cancel-in-progress: false
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Require dedicated CI credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_READ_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Missing CLOUDFLARE_ACCOUNT_ID variable'; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing scoped CLOUDFLARE_API_TOKEN secret; never copy personal OAuth credentials'; exit 1; }
+          test -n "$CLOUDFLARE_D1_READ_TOKEN" || { echo 'Missing scoped CLOUDFLARE_D1_READ_TOKEN secret'; exit 1; }
+      - run: pnpm install --frozen-lockfile
+      - name: Build production and validate dry-run
+        run: pnpm build:production
+      - name: Block pending migrations (read only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_READ_TOKEN }}
+        run: node scripts/release.mjs migrations
+      - name: Skip stale main commit
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo "Skipping stale release $GITHUB_SHA; main is $latest"
+          fi
+      - name: Deploy verified commit
+        if: steps.freshness.outputs.current == 'true'
+        id: release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -o pipefail
+          pnpm exec wrangler deploy --tag "git-${GITHUB_SHA:0:12}" --message "GitHub Actions $GITHUB_SHA run $GITHUB_RUN_ID" 2>&1 | tee deploy.log
+      - name: Check live API, D1 and frontend
+        if: steps.release.outcome == 'success'
+        id: smoke
+        run: node scripts/release.mjs smoke
+      - name: Record release outcome
+        if: always()
+        env:
+          RELEASE_OUTCOME: ${{ steps.release.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+        run: |
+          {
+            echo '### Production release'
+            echo "Commit: $GITHUB_SHA"
+            echo 'URL: https://edge-event-platform-production.nrin31266.workers.dev'
+            echo "Deploy step: $RELEASE_OUTCOME; smoke: $SMOKE_OUTCOME"
+            if [ -f deploy.log ]; then
+              sed -n 's/.*Current Version ID: /Version: /p' deploy.log
+            fi
+            echo 'A failed deploy may have uploaded a version. A failed postdeploy smoke does not undo an already published release. Inspect deployments before retrying or rolling back.'
+          } >> "$GITHUB_STEP_SUMMARY"

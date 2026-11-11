@@ -71,15 +71,15 @@ tỷ lệ 1:1. Giao diện và ảnh tải về dùng cùng PNG.
   Nếu thư viện chỉ báo không thể truy cập camera, kiểm tra cả quyền trình duyệt
   lẫn thiết bị đang bị ứng dụng khác sử dụng.
 
-## Checklist D1 staging
+## Checklist D1 production
 
-- [ ] Dùng Worker staging qua HTTPS đã được nhóm phê duyệt. Xác nhận binding
-  trỏ tới `edge-event-platform-staging`. Dùng hai phiên Staff thử nghiệm và
+- [ ] Dùng Worker production qua HTTPS đã được nhóm phê duyệt. Xác nhận binding
+  trỏ tới `edge-event-platform-production`. Dùng hai phiên Staff thử nghiệm và
   dữ liệu demo riêng.
 - [ ] Phát hành một vé mới ở event `published`. Gửi song song hai POST
   `/api/check-in` cho cùng token và event từ hai phiên. Kỳ vọng một
   `200` và một `409 TICKET_ALREADY_USED`.
-- [ ] Đọc D1 staging theo mã vé. Kỳ vọng một vé `checked_in`, một log
+- [ ] Đọc D1 production theo mã vé. Kỳ vọng một vé `checked_in`, một log
   `success`, một log `already_used` và ID nhân viên ở log thành công khớp
   `checked_in_by` của vé.
 - [ ] Thử token sai định dạng, sai event và thiếu phiên. Kiểm tra mã lỗi

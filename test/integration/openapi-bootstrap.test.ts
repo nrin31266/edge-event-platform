@@ -21,7 +21,7 @@ describe("OpenAPI documentation", () => {
       {
         ...env,
         BETTER_AUTH_URL:
-          "https://edge-event-platform-staging.nrin31266.workers.dev",
+          "https://edge-event-platform-production.nrin31266.workers.dev",
       },
     );
     await expect(response.json()).resolves.toMatchObject({
@@ -481,7 +481,7 @@ describe("bootstrap admin", () => {
 
   it("requires its bootstrap token, creates one admin through Better Auth, then closes", async () => {
     const payload = {
-      name: "Initial Staging Admin",
+      name: "Initial Production Admin",
       email: `admin-${crypto.randomUUID().slice(0, 8)}@example.test`,
       password: "StrongBootstrapPassword!123",
     };
