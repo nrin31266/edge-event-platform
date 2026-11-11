@@ -730,7 +730,7 @@ export const openApiSpec = {
     "/api/internal/bootstrap-admin": {
       post: {
         tags: ["Bootstrap"],
-        summary: "Create first staging admin",
+        summary: "Create first production admin",
         description:
           "Khởi tạo admin đầu tiên bằng X-Bootstrap-Token. Trả 409 nếu đã có admin.",
         security: [{ bootstrapToken: [] }],

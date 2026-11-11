@@ -481,7 +481,7 @@ describe("bootstrap admin", () => {
 
   it("requires its bootstrap token, creates one admin through Better Auth, then closes", async () => {
     const payload = {
-      name: "Initial Staging Admin",
+      name: "Initial Production Admin",
       email: `admin-${crypto.randomUUID().slice(0, 8)}@example.test`,
       password: "StrongBootstrapPassword!123",
     };
