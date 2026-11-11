@@ -21,7 +21,9 @@ Cloudflare D1 là cơ sở dữ liệu quan hệ SQL Serverless phân tán xây 
 
 ### 1.2 Cấu hình Binding trong `wrangler.json`
 
-Khai báo tài nguyên D1 trực tiếp trong file cấu hình gốc:
+Đoạn rút gọn dưới minh họa binding local trong `wrangler.json`, không phải đích
+remote. Cấu hình thực và `env.production` thuộc [Wrangler](../../wrangler.json);
+quy trình chọn đích thuộc [setup](../development/setup.md#environment-and-secrets).
 
 ```json
 {
@@ -34,7 +36,7 @@ Khai báo tài nguyên D1 trực tiếp trong file cấu hình gốc:
     {
       "binding": "DB",
       "database_name": "edge-event-db",
-      "database_id": "xxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "drizzle"
     }
   ]
@@ -189,18 +191,20 @@ Mọi ràng buộc toàn vẹn phải được thực thi tại tầng **Databas
 
 _Bắt buộc kích hoạt khóa ngoại:_ `PRAGMA foreign_keys = ON;`
 
-| Bảng nguồn      | Cột khóa ngoại    | Tham chiếu đến      | Hành vi khi bản ghi cha bị xóa | Lý do kiến trúc                                           |
-| :-------------- | :---------------- | :------------------ | :----------------------------- | :-------------------------------------------------------- |
-| `sessions`      | `user_id`         | `users(id)`         | `ON DELETE CASCADE`            | Xóa tài khoản nội bộ thì hủy toàn bộ phiên làm việc.      |
-| `accounts`      | `user_id`         | `users(id)`         | `ON DELETE CASCADE`            | Xóa tài khoản nội bộ thì dọn dẹp bảng thông tin mật khẩu. |
-| `events`        | `created_by`      | `users(id)`         | `ON DELETE SET NULL`           | Admin tạo sự kiện nghỉ việc thì sự kiện vẫn tồn tại.      |
-| `registrations` | `event_id`        | `events(id)`        | **`ON DELETE RESTRICT`**       | **Chặn xóa cứng sự kiện** nếu đã có người đăng ký.        |
-| `registrations` | `checked_in_by`   | `users(id)`         | `ON DELETE SET NULL`           | Nhân viên quét vé nghỉ việc thì lịch sử check-in vẫn còn. |
-| `checkin_logs`  | `event_id`        | `events(id)`        | **`ON DELETE RESTRICT`**       | **Chặn xóa cứng sự kiện** nếu đã phát sinh lịch sử quét.  |
-| `checkin_logs`  | `registration_id` | `registrations(id)` | `ON DELETE SET NULL`           | Vé bị hủy thì log quét vé vẫn được giữ phục vụ kiểm toán. |
-| `checkin_logs`  | `staff_id`        | `users(id)`         | **`ON DELETE RESTRICT`**       | Chặn xóa nhân viên khi đang có log soát vé.               |
+| Bảng nguồn      | Cột khóa ngoại    | Tham chiếu đến      | Hành vi khi bản ghi cha bị xóa | Lý do kiến trúc                                                 |
+| :-------------- | :---------------- | :------------------ | :----------------------------- | :-------------------------------------------------------------- |
+| `sessions`      | `user_id`         | `users(id)`         | `ON DELETE CASCADE`            | Xóa tài khoản nội bộ thì hủy toàn bộ phiên làm việc.            |
+| `accounts`      | `user_id`         | `users(id)`         | `ON DELETE CASCADE`            | Xóa tài khoản nội bộ thì dọn dẹp bảng thông tin mật khẩu.       |
+| `events`        | `created_by`      | `users(id)`         | `ON DELETE SET NULL`           | Admin tạo sự kiện nghỉ việc thì sự kiện vẫn tồn tại.            |
+| `registrations` | `event_id`        | `events(id)`        | **`ON DELETE RESTRICT`**       | **Chặn xóa cứng sự kiện** nếu đã có người đăng ký.              |
+| `registrations` | `checked_in_by`   | `users(id)`         | `ON DELETE SET NULL`           | Nhân viên quét vé nghỉ việc thì lịch sử check-in vẫn còn.       |
+| `checkin_logs`  | `event_id`        | `events(id)`        | **`ON DELETE RESTRICT`**       | **Chặn xóa cứng sự kiện** nếu đã phát sinh lịch sử quét.        |
+| `checkin_logs`  | `registration_id` | `registrations(id)` | `ON DELETE SET NULL`           | Xóa vật lý vé thì FK log thành NULL; cancellation không đổi FK. |
+| `checkin_logs`  | `staff_id`        | `users(id)`         | **`ON DELETE RESTRICT`**       | Chặn xóa nhân viên khi đang có log soát vé.                     |
 
-> **Quy tắc MVP:** Không bao giờ xóa cứng (`DELETE`) sự kiện đã phát sinh đăng ký. Sự kiện không tổ chức nữa phải chuyển trạng thái sang `'cancelled'`.
+> Bảng trên mô tả FK khi xóa vật lý, không phải API soft delete. Các FK của
+> `event_staff` và phân biệt cancellation/soft delete/physical delete thuộc
+> [schema và chính sách lịch sử](database-schema.md#45-chính-sách-lưu-lịch-sử-cancellation-soft-delete-và-physical-delete).
 
 ---
 

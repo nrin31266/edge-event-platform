@@ -642,8 +642,10 @@ and the run handoff establish completion, not this procedure alone.
 
 Remaining work includes real-phone camera/PNG-download interaction, repeated and
 multi-location benchmarks, persisted trace inspection, alert validation, billing
-evidence and recovery drills. The earlier staging results do not establish production
-verification; record the subsequent production conversion separately.
+evidence and recovery drills. Historical staging results are separate from the
+[manual production lifecycle/load run](../architecture/cloud-computing.md#production-verification-2026-11-11)
+and [later CD deployment/smoke evidence](../architecture/cloud-computing.md#production-delivery-2026-11-11);
+the latter does not rerun the former workload.
 
 ## Planned end-to-end tests
 

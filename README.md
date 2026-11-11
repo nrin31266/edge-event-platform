@@ -60,7 +60,7 @@ Seed only when you want the [local demo accounts](docs/development/setup.md#loca
 
 `pnpm check` runs formatting, lint, types, tests, build, and deployment dry run.
 Run it before opening a PR using the [PR template](.github/pull_request_template.md).
-CI verifies changes; it does not deploy.
+See the [release flow](docs/development/setup.md#release-flow) for CI/CD details.
 
 For a real deployment, follow the [deployment guide](docs/development/setup.md#environment-and-secrets).
 It covers local → production, CI credentials, controlled migrations and rollback.
