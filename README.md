@@ -63,8 +63,9 @@ Run it before opening a PR using the [PR template](.github/pull_request_template
 CI verifies changes; it does not deploy.
 
 For a real deployment, follow the [deployment guide](docs/development/setup.md#environment-and-secrets).
-It covers existing staging, first-time setup, migrations, and secret changes.
-`pnpm deploy` uploads the last build, so select staging when building.
+It covers local → production, CI credentials, controlled migrations and rollback.
+PRs verify only; main deploys after its quality gate. Use `pnpm build:production`
+before an authorized manual deploy. The existing physical URL is retained.
 
 ## Documentation
 

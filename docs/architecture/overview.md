@@ -82,7 +82,7 @@ flowchart LR
         Assets["Workers Static Assets<br/>Vite client build / SPA fallback"]
         Worker["Workers edge compute<br/>Hono API + Better Auth<br/>validation / authorization"]
     end
-    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>staging: APAC; NRT observed")]
+    D1[("D1 primary: managed SQL<br/>DB binding / Drizzle + prepared SQL<br/>APAC; NRT observed in dated test")]
     Brevo["Brevo HTTPS API<br/>ticket confirmation email"]
     Browser -->|"static routes / assets"| Assets
     Browser -->|"same-origin /api/*; Worker first"| Worker
@@ -98,11 +98,16 @@ D1 location describes that run, not a promise that SQL executes at every edge.
 Read replication was disabled. See the scoped results and remaining gaps in
 [Cloud Computing Alignment](cloud-computing.md#hosted-verification-2026-11-11).
 
-| Environment | Compute and data boundary                                                | Status                                                  |
-| ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Local/test  | Vite/workerd and local D1; integration tests use isolated test databases | Verified by the local gate; no cloud deployment implied |
-| Staging     | `edge-event-platform-staging` Worker and its separate D1 `DB` binding    | Hosted verification recorded for a specific version     |
-| Production  | No production Worker/database configuration in this repository           | Proposed only; not deployed or tested by this review    |
+| Environment     | Compute and data boundary                                | Status                                                              |
+| --------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
+| Local/test      | Vite/workerd and local D1; isolated test databases       | Local quality gate                                                  |
+| Production demo | `env.production` reuses existing Worker/D1 and HTTPS URL | Manual release and scoped verification recorded in cloud evaluation |
+
+The physical Worker, D1 and URL retain `edge-event-platform-staging` to preserve
+existing data, credentials and ticket links. There is no separate staging pipeline.
+The earlier staging test remains historical evidence. Delivery and rollback belong
+to [setup](../development/setup.md#release-flow); CD is prepared in this PR and
+requires a real postmerge main run to establish execution.
 
 `src/react-app/main.tsx` mounts the public event browsing UI. `/` and `/events`
 show a paginated list; `/events/:slug` shows event details. React Router 7 handles internal links and GET filters without reloading the
@@ -334,7 +339,7 @@ Worker; they do not create separate services or deployment boundaries.
 D1 is accessed through `env.DB`, with Drizzle schema/query support and prepared SQL
 for conditional writes and transactions. Migrations live in `drizzle/`. The browser
 calls Worker APIs rather than connecting directly to the database. Local bindings
-and staging configuration are defined in `wrangler.json`.
+and production configuration are defined in `wrangler.json`.
 
 Worker execution at Cloudflare's edge does **not** imply that every D1 operation
 executes at the same edge location. Compute placement and database data location

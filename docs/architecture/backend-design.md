@@ -149,7 +149,7 @@ flowchart LR
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply edge-event-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply edge-event-db --remote",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --config wrangler.json --env production --remote",
     "db:studio": "drizzle-kit studio"
   }
 }
@@ -295,7 +295,7 @@ Dự án áp dụng thư viện **Better Auth** với D1/Drizzle Adapter chạy 
    - Trường `role` trong bảng `users` được kiểm soát hoàn toàn bởi Server (`input: false` từ phía client thông thường).
    - Database bảo vệ bằng ràng buộc: `CONSTRAINT check_user_role CHECK (role IN ('admin', 'staff'))`. Client không bao giờ được phép tự truyền quyền `admin` khi đăng ký.
 4. **Khởi tạo Tài khoản Admin Đầu tiên (Bootstrapping):**
-   - Local fixture nằm trong `scripts/fixtures/local-d1-seed.sql`, không áp dụng lên remote. Quy trình khởi tạo admin staging bằng Better Auth được mô tả tại [development setup](../development/setup.md#api-documentation-and-staging-bootstrap).
+   - Local fixture nằm trong `scripts/fixtures/local-d1-seed.sql`, không áp dụng lên remote. Quy trình khởi tạo admin production bằng Better Auth được mô tả tại [development setup](../development/setup.md#api-documentation-and-production-bootstrap).
    - Hệ thống **tắt hoàn toàn tính năng đăng ký công khai (Public Sign-up)** cho tài khoản quản trị. Tài khoản Staff mới chỉ có thể được tạo bởi Admin đã đăng nhập.
 
 #### Hiện thực hóa Better Auth trên Cloudflare Workers (`src/worker/auth.ts`):

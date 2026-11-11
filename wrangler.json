@@ -42,7 +42,8 @@
     }
   ],
   "env": {
-    "staging": {
+    "production": {
+      "name": "edge-event-platform-staging",
       "d1_databases": [
         {
           "binding": "DB",

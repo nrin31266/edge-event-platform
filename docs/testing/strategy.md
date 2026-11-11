@@ -5,7 +5,10 @@
 The current foundation provides Biome formatting/lint, strict TypeScript checks, Vite builds for
 client and Worker, and Wrangler deployment packaging with `--dry-run`.
 The GitHub workflow installs from the frozen lockfile and runs the same `pnpm check`.
-It contains no deployment step or Cloudflare production credentials.
+It also checks the production build/target/dry-run on PRs. Push main can deploy
+only after that SHA passes, using a dedicated production environment credential;
+see [release flow](../development/setup.md#release-flow). CD execution must be
+confirmed from an actual postmerge run, separately from PR CI.
 
 Worker/D1 integration tests cover authentication, event visibility and pagination,
 registration atomicity, ticket claims, check-in, and cancellation. They run through
@@ -22,7 +25,8 @@ responses and a measured chart container (Happy DOM has no layout engine). They
 cover percentages/zeroes, Vietnam labels, accessible tables, selection/pagination,
 loading/refresh, empty states, network retry and API 401/403. Visual responsiveness
 still requires the Chrome smoke procedure below.
-The Node tooling test checks the local D1 reset helper using temporary directories.
+Node tooling tests check local D1 reset, mismatched production targets, pending/unknown
+migrations, and bounded smoke retries/body failures.
 There is no automated E2E suite yet. A one-time browser smoke check is runtime
 evidence, not an automated regression suite or a production test.
 A successful local command does not establish a hosted CI run.
@@ -38,7 +42,8 @@ It is one-time hosted evidence, not a committed browser suite or production test
 Use `pnpm check` for the complete local quality gate. Installation, individual
 commands, and CI setup are explained in [development setup](../development/setup.md).
 Use the task scope in [AGENTS.md](../../AGENTS.md) to choose targeted checks for
-small changes. Keep CI non-mutating; formatting fixes belong in development.
+small changes. Keep the PR quality gate non-mutating; formatting fixes belong in development.
+Only the main deployment job may mutate the hosted Worker.
 A major foundation review also verifies the frozen install, symlinks, ignored
 secrets/generated output, and final git diff.
 
@@ -562,7 +567,7 @@ migration and compare old IDs/slugs/counters before proceeding.
 5. Inspect loading, empty, 404 and retry states. Controlled integration/DOM tests
    own 401/403/5xx/offline and concurrent-write cases; a smoke result must say which
    were exercised in a real browser. Physical camera, email-client/provider,
-   hosted performance and staging require separate evidence.
+   hosted performance and production require separate evidence.
 
 The email renderer can be previewed locally with synthetic data. Browser rendering
 checks layout at mobile/desktop widths; it does not prove Outlook/Gmail rendering
@@ -579,7 +584,7 @@ plain text and unsafe URL rejection) separate from the visual review.
    A release annotation maps the operator's stated source revision; label it as
    such if no binary/source attestation exists. Do not redeploy merely to collect
    evidence when the existing version is the intended application revision.
-2. Confirm the named staging Worker/D1 and use dedicated test accounts/events.
+2. Confirm the named production Worker/D1 and use dedicated test accounts/events.
    Never reset/seed a shared remote database with local fixtures. Prefer an
    existing authorized test Admin; if creating a scoped D1 auth fixture, record
    that bootstrap/account provisioning was bypassed and remove it afterward.
@@ -631,7 +636,8 @@ and the run handoff establish completion, not this procedure alone.
 
 Remaining work includes real-phone camera/PNG-download interaction, repeated and
 multi-location benchmarks, persisted trace inspection, alert validation, billing
-evidence and recovery drills. Production verification is outside the dated run.
+evidence and recovery drills. The earlier staging results do not establish production
+verification; record the subsequent production conversion separately.
 
 ## Planned end-to-end tests
 
