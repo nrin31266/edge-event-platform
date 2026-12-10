@@ -768,8 +768,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
   sự kiện trong cùng D1 batch: thiếu sự kiện trả 404; đã xoá trả 409, kể cả khi
   xoá đồng thời. Cặp đã vắng ở sự kiện chưa xoá vẫn trả 204.
 - **Staff/Admin GET `/api/staff/events`:** q/page/limit, Staff chỉ thấy published
-  được giao; Admin thấy mọi published. DTO chỉ id/title/slug/location/startTime/
-  endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII người dự.
+  được giao; Admin thấy mọi published. DTO chỉ id/title/slug/imageUrl/location/
+  startTime/endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII
+  người dự. `imageUrl` là URL HTTPS hoặc `null` nếu sự kiện chưa có ảnh bìa.
 - **Staff/Admin GET `/api/staff/events/:id`:** cùng DTO; không published/thiếu
   trả 404, không được giao trả 403. Không dùng endpoint public để suy ra quyền.
 

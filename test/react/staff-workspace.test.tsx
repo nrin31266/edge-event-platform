@@ -23,6 +23,39 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("shows the cover of an assigned event", async () => {
+  const startTime = Date.UTC(2026, 11, 14, 1);
+  const cover = "https://example.test/cover.jpg";
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({
+      events: [
+        {
+          id: "vku-event",
+          title: "Ngày hội VKU",
+          slug: "vku-event",
+          imageUrl: cover,
+          location: "Hội trường VKU",
+          startTime,
+          endTime: startTime + 3_600_000,
+          status: "published",
+          maxCapacity: 100,
+          currentRegistrations: 30,
+          checkedIn: 0,
+        },
+      ],
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    }),
+  );
+  window.history.replaceState(null, "", "/staff");
+  router = createBrowserRouter([{ path: "*", element: <Workspace /> }]);
+  render(<RouterProvider router={router} />);
+  const image = await screen.findByRole("img", {
+    name: "Ảnh bìa Ngày hội VKU",
+  });
+  expect(image.getAttribute("src")).toBe(cover);
+  expect(image.getAttribute("loading")).toBe("lazy");
+});
+
 it.each([false, true])(
   "keeps Staff search mounted and focused while filtering (failure: %s)",
   async (failure) => {

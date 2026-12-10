@@ -158,6 +158,7 @@ export const schemas = {
     id: text,
     title: text,
     slug: text,
+    imageUrl: eventFields.imageUrl,
     location: text,
     startTime: timestamp,
     endTime: timestamp,

@@ -40,6 +40,7 @@ import {
   AdminPagination,
 } from "../admin-ui";
 import { EventBadge } from "./event-ui";
+import { EventCover } from "../../events/event-cover";
 
 export function AdminEventList({
   page,
@@ -149,17 +150,26 @@ export function AdminEventList({
                     key={event.id}
                     className="grid gap-4 rounded-xl border bg-card p-5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <Link
-                        to={adminEventHref(event.id)}
-                        className="min-w-0 break-words font-semibold hover:text-primary hover:underline"
-                      >
-                        {event.title}
-                      </Link>
-                      <EventBadge
-                        status={event.status}
-                        deleted={event.deletedAt != null}
+                    <div className="flex items-start gap-3">
+                      <EventCover
+                        compact
+                        imageUrl={event.imageUrl}
+                        title={event.title}
+                        startTime={event.startTime}
+                        className="w-24 shrink-0 rounded-lg sm:w-28"
                       />
+                      <div className="grid min-w-0 gap-1.5">
+                        <Link
+                          to={adminEventHref(event.id)}
+                          className="break-words font-semibold hover:text-primary hover:underline"
+                        >
+                          {event.title}
+                        </Link>
+                        <EventBadge
+                          status={event.status}
+                          deleted={event.deletedAt != null}
+                        />
+                      </div>
                     </div>
                     <div className="grid gap-1 text-sm text-muted-foreground">
                       <p>
@@ -202,15 +212,26 @@ export function AdminEventList({
                     {state.data.events.map((event) => (
                       <TableRow key={event.id}>
                         <TableCell>
-                          <Link
-                            to={adminEventHref(event.id)}
-                            className="block max-w-72 whitespace-normal break-words font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                          >
-                            {event.title}
-                          </Link>
-                          <p className="mt-1 max-w-72 whitespace-normal break-words text-xs text-muted-foreground">
-                            {event.location}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <EventCover
+                              compact
+                              imageUrl={event.imageUrl}
+                              title={event.title}
+                              startTime={event.startTime}
+                              className="w-28 shrink-0 rounded-lg"
+                            />
+                            <div className="max-w-72 whitespace-normal break-words">
+                              <Link
+                                to={adminEventHref(event.id)}
+                                className="font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                              >
+                                {event.title}
+                              </Link>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {event.location}
+                              </p>
+                            </div>
+                          </div>
                         </TableCell>
                         <TableCell>
                           <EventBadge

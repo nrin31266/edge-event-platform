@@ -468,7 +468,8 @@ it("does not consume a valid ticket when assignment is revoked just before the a
 });
 
 it("filters literal search characters across pages and excludes unpublished Staff data", async () => {
-  const literal = await create({ title: "Cloud 100%_\\ lab" });
+  const cover = "https://example.test/cloud-cover.jpg";
+  const literal = await create({ title: "Cloud 100%_\\ lab", imageUrl: cover });
   const other = await create({ title: "Cloud ordinary lab" });
   for (const event of [literal, other])
     await call(`/admin/events/${event.id}`, adminToken, "PATCH", {
@@ -506,11 +507,16 @@ it("filters literal search characters across pages and excludes unpublished Staf
     await call("/staff/events", staffToken)
   ).json()) as { events: Record<string, unknown>[] };
   expect(staffData.events).toHaveLength(1);
+  expect(staffData.events[0].imageUrl).toBe(cover);
+  expect(
+    await (await call(`/staff/events/${literal.id}`, staffToken)).json(),
+  ).toMatchObject({ imageUrl: cover });
   expect(Object.keys(staffData.events[0]).sort()).toEqual(
     [
       "id",
       "title",
       "slug",
+      "imageUrl",
       "location",
       "startTime",
       "endTime",
