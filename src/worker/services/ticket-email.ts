@@ -1,4 +1,8 @@
 import type { TicketEmailParams } from "./email";
+import {
+  formatEventSchedule,
+  isDateOnlySchedule,
+} from "../../shared/event-schedule";
 
 function escapeHtml(value: string) {
   return value.replace(
@@ -24,7 +28,15 @@ export function renderTicketEmail(params: TicketEmailParams) {
       minute: "2-digit",
       hour12: false,
     });
-  const date = `${format(params.startTime)}${params.endTime ? ` – ${format(params.endTime)}` : ""}`;
+  const dateLabel =
+    params.endTime !== undefined &&
+    isDateOnlySchedule(params.startTime, params.endTime)
+      ? formatEventSchedule(params.startTime, params.endTime)
+      : null;
+  const startLabel = dateLabel ?? format(params.startTime);
+  const endLabel =
+    !dateLabel && params.endTime !== undefined ? format(params.endTime) : "";
+  const date = endLabel ? `${startLabel} – ${endLabel}` : startLabel;
   const title = escapeHtml(params.eventTitle);
   const name = escapeHtml(params.attendeeName);
   const code = escapeHtml(params.ticketCode);
@@ -85,8 +97,8 @@ a:focus-visible { outline:3px solid #1447e6; outline-offset:4px; }
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed">
 <tr><td style="padding-bottom:20px">
 <p style="margin:0 0 5px;color:#79716b;font-size:12px;line-height:1.6">Thời gian · Giờ Việt Nam (UTC+7)</p>
-<p style="margin:0;font-size:14px;line-height:1.7;font-weight:600;font-variant-numeric:tabular-nums">${escapeHtml(format(params.startTime))}</p>
-${params.endTime ? `<p style="margin:3px 0 0;color:#79716b;font-size:12px;line-height:1.7">Kết thúc ${escapeHtml(format(params.endTime))}</p>` : ""}
+<p style="margin:0;font-size:14px;line-height:1.7;font-weight:600;font-variant-numeric:tabular-nums">${escapeHtml(startLabel)}</p>
+${endLabel ? `<p style="margin:3px 0 0;color:#79716b;font-size:12px;line-height:1.7">Kết thúc ${escapeHtml(endLabel)}</p>` : ""}
 </td></tr>
 <tr><td style="padding-bottom:24px">
 <p style="margin:0 0 5px;color:#79716b;font-size:12px;line-height:1.6">Địa điểm</p>

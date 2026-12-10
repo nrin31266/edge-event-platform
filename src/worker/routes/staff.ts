@@ -13,6 +13,7 @@ const columns = {
   id: events.id,
   title: events.title,
   slug: events.slug,
+  imageUrl: events.imageUrl,
   location: events.location,
   startTime: events.startTime,
   endTime: events.endTime,

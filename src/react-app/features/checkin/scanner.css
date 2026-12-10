@@ -1,5 +1,5 @@
 .scanner-preview {
-  --scan-accent: color-mix(in oklab, var(--primary) 65%, white);
+  --scan-accent: var(--event-accent);
   position: relative;
   width: min(100%, 26rem, max(11rem, calc(100svh - 18rem)));
   aspect-ratio: 1;
@@ -7,8 +7,8 @@
   isolation: isolate;
   margin-inline: auto;
   border-radius: var(--radius-xl);
-  background: oklch(0.17 0.015 264);
-  color: white;
+  background: var(--event-ink);
+  color: var(--event-on-ink);
 }
 
 .scanner-placeholder {
@@ -85,7 +85,6 @@
   display: block;
   height: 2px;
   background: var(--scan-accent);
-  box-shadow: 0 0 12px var(--scan-accent);
 }
 
 @media (orientation: landscape) and (max-height: 500px) {

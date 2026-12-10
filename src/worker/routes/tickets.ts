@@ -1,6 +1,6 @@
 import { apiError } from "../utils/http";
 import { Hono } from "hono";
-import { eq, and } from "drizzle-orm";
+import { eq, and, notLike } from "drizzle-orm";
 import { getDb, registrations, events } from "../db";
 import { sha256Hex } from "../utils/crypto";
 import type { TicketClaimData } from "../../shared/types/api";
@@ -54,6 +54,7 @@ ticketRoutes.get("/:ticketCode", async (c) => {
       and(
         eq(registrations.ticketCode, ticketCode),
         eq(registrations.qrTokenHash, tokenHash),
+        notLike(registrations.id, "demo-reg-%"),
       ),
     )
     .limit(1);

@@ -37,6 +37,7 @@ import {
 } from "../admin/admin-ui";
 import { eventSchema, paginationSchema } from "../admin/events/api";
 import { createAdminRequest, AdminApiError } from "../admin/api";
+import { EventCover } from "../events/event-cover";
 import { formatEventDate, formatEventTime } from "../events/format";
 import { StaffScanner } from "./staff-scanner";
 
@@ -45,6 +46,7 @@ const staffEventSchema = eventSchema
     id: true,
     title: true,
     slug: true,
+    imageUrl: true,
     location: true,
     startTime: true,
     endTime: true,
@@ -163,7 +165,7 @@ export function StaffWorkspace({
             <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
           </Button>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h1 className="line-clamp-2 break-words text-xl font-semibold tracking-tight">
+            <h1 className="line-clamp-2 break-words text-xl font-bold tracking-tight">
               {data.title}
             </h1>
             <p className="break-words text-xs text-muted-foreground">
@@ -204,7 +206,7 @@ export function StaffWorkspace({
             />
           </div>
           <aside
-            className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4"
+            className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:p-6"
             aria-label="Thông tin sự kiện"
           >
             <dl className="grid grid-cols-2 gap-4">
@@ -282,20 +284,27 @@ export function StaffWorkspace({
               {data.events.map((event) => (
                 <Card key={event.id}>
                   <CardHeader>
-                    <div className="flex items-center justify-between gap-3">
-                      <RiCalendarEventLine
-                        aria-hidden="true"
-                        className="size-6 text-primary"
+                    <div className="flex items-start gap-3">
+                      <EventCover
+                        compact
+                        imageUrl={event.imageUrl}
+                        title={event.title}
+                        startTime={event.startTime}
+                        className="w-24 shrink-0 rounded-lg sm:w-28"
                       />
-                      <Badge variant="secondary">
-                        {event.endTime <= Date.now()
-                          ? "Đã qua lịch"
-                          : event.startTime <= Date.now()
-                            ? "Đang diễn ra"
-                            : "Sắp diễn ra"}
-                      </Badge>
+                      <div className="grid min-w-0 gap-1.5">
+                        <CardTitle className="break-words font-bold">
+                          {event.title}
+                        </CardTitle>
+                        <Badge variant="secondary">
+                          {event.endTime <= Date.now()
+                            ? "Đã qua lịch"
+                            : event.startTime <= Date.now()
+                              ? "Đang diễn ra"
+                              : "Sắp diễn ra"}
+                        </Badge>
+                      </div>
                     </div>
-                    <CardTitle className="break-words">{event.title}</CardTitle>
                     <CardDescription>
                       {formatEventDate(event.startTime)} ·{" "}
                       {formatEventTime(event.startTime)} →{" "}

@@ -50,6 +50,7 @@ export function EventPreview({
             location: values.location.trim(),
             startTime: parseVietnamInput(values.startTime),
             endTime: parseVietnamInput(values.endTime),
+            maxCapacity: Number(values.maxCapacity),
             remainingSpots: Number(values.maxCapacity),
             isFull: false,
           }}

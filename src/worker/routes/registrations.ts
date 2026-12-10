@@ -194,6 +194,7 @@ registrationRoutes.post("/:id/cancel-registration", async (c) => {
                 AND attendee_email = ?
                 AND ticket_code = ?
                 AND status = 'confirmed'
+                AND id NOT LIKE 'demo-reg-%'
             )`,
       ).bind(now, eventId, eventId, attendeeEmail, ticketCode),
       c.env.DB.prepare(
@@ -203,6 +204,7 @@ registrationRoutes.post("/:id/cancel-registration", async (c) => {
             AND attendee_email = ?
             AND ticket_code = ?
             AND status = 'confirmed'
+            AND id NOT LIKE 'demo-reg-%'
             AND changes() = 1`,
       ).bind(now, eventId, attendeeEmail, ticketCode),
     ]);

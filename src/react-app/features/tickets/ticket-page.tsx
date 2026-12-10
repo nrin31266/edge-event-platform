@@ -7,7 +7,6 @@ import {
   RiInformationLine,
   RiUserLine,
   RiCalendarLine,
-  RiTimeLine,
   RiMapPinLine,
   RiCheckboxCircleLine,
   RiCloseCircleLine,
@@ -24,7 +23,11 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatEventDate, formatEventTime } from "@/features/events/format";
+import {
+  formatEventDate,
+  formatEventSchedule,
+  formatEventTime,
+} from "@/features/events/format";
 import type { TicketClaimData } from "../../../shared/types/api";
 import { fetchTicket, cancelTicket, TicketApiError } from "./api";
 import {
@@ -136,7 +139,7 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         </Button>
       </nav>
       <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           Vé tham dự của bạn
         </h1>
         <p className="leading-relaxed text-muted-foreground">
@@ -180,10 +183,8 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         </div>
       ) : ticket && status ? (
         <Card className="overflow-hidden border-primary/20 pt-0">
-          <div className="flex items-center justify-between gap-3 bg-primary px-6 py-4 text-primary-foreground">
-            <span className="text-xs font-semibold tracking-widest">
-              EDGE EVENT / ADMISSION
-            </span>
+          <div className="flex items-center justify-between gap-3 bg-event-ink px-6 py-4 text-event-on-ink">
+            <span className="text-sm font-bold">Vé tham dự Edge Event</span>
             <RiTicketLine aria-hidden="true" className="size-5" />
           </div>
           <CardHeader className="gap-4">
@@ -239,29 +240,13 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                 <div>
                   <dt className="flex items-center gap-2 text-sm text-muted-foreground">
                     <RiCalendarLine aria-hidden="true" className="size-4" />
-                    Bắt đầu
+                    Lịch diễn ra
                   </dt>
                   <dd className="mt-1">
-                    <time
-                      dateTime={new Date(ticket.event.startTime).toISOString()}
-                    >
-                      {formatEventTime(ticket.event.startTime)} ·{" "}
-                      {formatEventDate(ticket.event.startTime)}
-                    </time>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <RiTimeLine aria-hidden="true" className="size-4" />
-                    Kết thúc
-                  </dt>
-                  <dd className="mt-1">
-                    <time
-                      dateTime={new Date(ticket.event.endTime).toISOString()}
-                    >
-                      {formatEventTime(ticket.event.endTime)} ·{" "}
-                      {formatEventDate(ticket.event.endTime)}
-                    </time>
+                    {formatEventSchedule(
+                      ticket.event.startTime,
+                      ticket.event.endTime,
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -294,7 +279,7 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                 nhân viên sẽ xác nhận tại điểm check-in.
               </p>
             </div>
-            <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5 border-t border-dashed pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-7">
               {cancelling ? (
                 <p
                   role="status"

@@ -54,7 +54,7 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
     <>
       <AutoFilterForm
         action={adminEventHref(id, "registrations")}
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
       >
         <Field className="min-w-0 basis-full sm:max-w-md sm:flex-1 sm:basis-auto">
           <FieldLabel htmlFor="registration-search">
@@ -128,7 +128,7 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
                 {state.data.registrations.map((registration) => (
                   <li
                     key={registration.id}
-                    className="grid gap-3 rounded-xl border p-5 text-sm"
+                    className="grid gap-3 rounded-xl border bg-card p-5 text-sm"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <p className="min-w-0 break-words font-semibold">
@@ -177,12 +177,12 @@ export function AdminRegistrations({ id, page }: { id: string; page: number }) {
                   </li>
                 ))}
               </ul>
-              <div className="hidden min-w-0 rounded-xl border md:block">
+              <div className="hidden min-w-0 overflow-hidden rounded-xl border bg-card md:block">
                 <Table>
                   <TableCaption className="sr-only">
                     Người đăng ký. Ngày giờ theo múi giờ Việt Nam.
                   </TableCaption>
-                  <TableHeader>
+                  <TableHeader className="bg-muted/70">
                     <TableRow>
                       <TableHead>Người tham dự</TableHead>
                       <TableHead>Liên hệ</TableHead>

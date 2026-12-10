@@ -16,7 +16,10 @@ import {
   EventError,
   EventLoading,
 } from "@/features/events/event-feedback";
-import { formatEventDate, formatEventTime } from "@/features/events/format";
+import {
+  formatEventSchedule,
+  formatRemainingTickets,
+} from "@/features/events/format";
 import { useEventRequest } from "@/features/events/use-event-request";
 import type { RegistrationReceipt } from "./api";
 import { RegistrationForm } from "./registration-form";
@@ -36,12 +39,15 @@ export function RegistrationPage({
     [slug],
   );
   const { state, retry } = useEventRequest(load);
-  const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    receipt: RegistrationReceipt;
+    schedule: string;
+  } | null>(null);
   const backUrl = `/events/${encodeURIComponent(slug)}${eventContextSearch(page, window.location.search)}`;
-  if (receipt)
-    return <RegistrationSuccess receipt={receipt} backUrl={backUrl} />;
+  if (confirmation)
+    return <RegistrationSuccess {...confirmation} backUrl={backUrl} />;
   return (
-    <div className="flex flex-col gap-8 pb-14">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 pb-14">
       <nav aria-label="Điều hướng đăng ký">
         <Button
           variant="ghost"
@@ -53,7 +59,7 @@ export function RegistrationPage({
         </Button>
       </nav>
       <header className="flex max-w-2xl flex-col gap-3">
-        <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
           Đăng ký tham dự
         </h1>
       </header>
@@ -84,9 +90,9 @@ export function RegistrationPage({
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
           <aside
             aria-label="Sự kiện bạn đăng ký"
-            className="min-w-0 lg:order-2"
+            className="min-w-0 lg:sticky lg:top-6 lg:order-2"
           >
-            <Card className="overflow-hidden pt-0">
+            <Card className="overflow-hidden border pt-0">
               <EventCover
                 imageUrl={state.data.imageUrl}
                 title={state.data.title}
@@ -108,12 +114,11 @@ export function RegistrationPage({
                     className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                   />
                   <span>
-                    {formatEventTime(state.data.startTime)} ·{" "}
-                    {formatEventDate(state.data.startTime)}
+                    {formatEventSchedule(
+                      state.data.startTime,
+                      state.data.endTime,
+                    )}
                     <span className="block text-xs text-muted-foreground">
-                      Đến {formatEventTime(state.data.endTime)} ·{" "}
-                      {formatEventDate(state.data.endTime)}
-                      <br />
                       Giờ Việt Nam (UTC+7)
                     </span>
                   </span>
@@ -133,11 +138,11 @@ export function RegistrationPage({
                     aria-hidden="true"
                     className="size-4 shrink-0 text-primary"
                   />
-                  <span>
-                    <strong className="tabular-nums">
-                      {state.data.remainingSpots.toLocaleString("vi-VN")}
-                    </strong>{" "}
-                    chỗ còn lại
+                  <span className="font-semibold tabular-nums">
+                    {formatRemainingTickets(
+                      state.data.remainingSpots,
+                      state.data.maxCapacity,
+                    )}
                   </span>
                 </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
@@ -151,7 +156,15 @@ export function RegistrationPage({
             <RegistrationForm
               event={state.data}
               backUrl={backUrl}
-              onSuccess={setReceipt}
+              onSuccess={(receipt) =>
+                setConfirmation({
+                  receipt,
+                  schedule: formatEventSchedule(
+                    receipt.startTime,
+                    state.data.endTime,
+                  ),
+                })
+              }
             />
           </div>
         </div>

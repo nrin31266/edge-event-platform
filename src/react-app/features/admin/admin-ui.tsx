@@ -31,15 +31,15 @@ export function AdminHeading({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-5">
+    <div className="flex flex-wrap items-start justify-between gap-5 border-b pb-5">
       <div className="flex min-w-0 basis-full items-start gap-3 sm:flex-1 sm:basis-auto">
         {Icon ? (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary">
+          <span className="mt-1 flex size-7 shrink-0 items-center justify-center text-primary">
             <Icon aria-hidden="true" className="size-5" />
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="break-words text-2xl font-semibold tracking-tight text-balance">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-balance sm:text-3xl">
             {title}
           </h1>
           {description ? (

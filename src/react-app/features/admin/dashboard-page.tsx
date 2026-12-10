@@ -2,14 +2,7 @@ import { RiLayoutGridLine } from "@remixicon/react";
 import { Link } from "react-router";
 import { lazy, Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  RiAddLine,
-  RiCalendarEventLine,
-  RiTeamLine,
-  RiTicketLine,
-  RiCheckboxCircleLine,
-  RiArrowRightLine,
-} from "@remixicon/react";
+import { RiAddLine, RiArrowRightLine } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -64,52 +57,45 @@ export function DashboardPage() {
         <AdminRequestError error={state.error} retry={retry} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border xl:grid-cols-4">
             {[
               {
                 label: "Sự kiện",
                 value: state.data.summary.totalEvents,
-                icon: RiCalendarEventLine,
                 note: `${state.data.statusCounts.published} đã công bố`,
               },
               {
                 label: "Đăng ký còn hiệu lực",
                 value: state.data.summary.totalRegistrations,
-                icon: RiTicketLine,
                 note: "",
               },
               {
                 label: "Đã check-in",
                 value: state.data.summary.totalCheckedIn,
-                icon: RiCheckboxCircleLine,
                 note: "",
               },
               {
                 label: "Nhân viên Staff",
                 value: state.data.summary.totalStaff,
-                icon: RiTeamLine,
                 note: "",
               },
-            ].map(({ label, value, icon: Icon, note }) => (
-              <Card key={label} size="sm">
-                <CardHeader className="flex min-h-10 flex-row items-start justify-between gap-2">
-                  <CardDescription>{label}</CardDescription>
-                  <Icon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-primary"
-                  />
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                    {value.toLocaleString("vi-VN")}
-                  </p>
-                  {note ? (
-                    <p className="text-xs text-muted-foreground">{note}</p>
-                  ) : null}
-                </CardContent>
-              </Card>
+            ].map(({ label, value, note }) => (
+              <div
+                key={label}
+                className="flex min-w-0 flex-col gap-2 bg-card p-4 sm:p-6"
+              >
+                <dt className="text-sm font-semibold text-muted-foreground">
+                  {label}
+                </dt>
+                <dd className="text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+                  {value.toLocaleString("vi-VN")}
+                </dd>
+                {note ? (
+                  <dd className="text-xs text-muted-foreground">{note}</dd>
+                ) : null}
+              </div>
             ))}
-          </div>
+          </dl>
           <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
             <DashboardCharts data={state.data} />
           </Suspense>

@@ -656,6 +656,8 @@ trả `403 EMAIL_PASSWORD_SIGN_UP_DISABLED`, bootstrap nội bộ vẫn được
 
 - **Mô tả:** Tra cứu vé công khai mà **không cần đăng nhập tài khoản**.
 - **Xử lý:** Băm SHA-256 chuỗi `token` trên URL đối chiếu với `qr_token_hash` trong CSDL.
+- Đăng ký mô phỏng trong seed chỉ dùng cho thống kê. Các bản ghi này trả về
+  lỗi vé không hợp lệ khi tra cứu hoặc quét và không thể hủy qua API công khai.
 - **Response (200):** `TicketClaimData`, chứa `id`,
   `ticketCode`, `attendeeName`, `attendeeEmail`, `status`, `checkedInAt`, `createdAt`,
   `qrToken` và object `event` (`id`, `title`, `slug`, `location`, `startTime`,
@@ -768,8 +770,9 @@ Toàn bộ các API quản trị được gom về router riêng `/api/admin` v�
   sự kiện trong cùng D1 batch: thiếu sự kiện trả 404; đã xoá trả 409, kể cả khi
   xoá đồng thời. Cặp đã vắng ở sự kiện chưa xoá vẫn trả 204.
 - **Staff/Admin GET `/api/staff/events`:** q/page/limit, Staff chỉ thấy published
-  được giao; Admin thấy mọi published. DTO chỉ id/title/slug/location/startTime/
-  endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII người dự.
+  được giao; Admin thấy mọi published. DTO chỉ id/title/slug/imageUrl/location/
+  startTime/endTime/status/maxCapacity/currentRegistrations/checkedIn, không PII
+  người dự. `imageUrl` là URL HTTPS hoặc `null` nếu sự kiện chưa có ảnh bìa.
 - **Staff/Admin GET `/api/staff/events/:id`:** cùng DTO; không published/thiếu
   trả 404, không được giao trả 403. Không dùng endpoint public để suy ra quyền.
 

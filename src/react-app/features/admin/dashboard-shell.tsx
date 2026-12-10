@@ -79,11 +79,11 @@ export function DashboardShell({
             aria-label="Edge Event"
             className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground group-data-[collapsible=icon]:size-8">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground group-data-[collapsible=icon]:size-8">
               <RiCalendarEventLine className="size-6" aria-hidden="true" />
             </span>
             <span className="flex flex-col group-data-[collapsible=icon]:hidden">
-              <strong className="text-base">Edge Event</strong>
+              <strong className="text-base font-bold">Edge Event</strong>
             </span>
           </Link>
         </SidebarHeader>
@@ -193,13 +193,13 @@ export function DashboardShell({
               aria-label={`Tài khoản ${user.name}`}
             >
               <Avatar className="size-8 shrink-0 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-primary/10 text-primary">
+                <AvatarFallback className="rounded-lg bg-sidebar-accent text-sidebar-accent-foreground">
                   {user.name.slice(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <span className="grid min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-medium">{user.name}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-xs text-sidebar-foreground/75">
                   {user.role === "staff" ? "Staff" : "Admin"}
                 </span>
               </span>
@@ -235,8 +235,8 @@ export function DashboardShell({
           </DropdownMenu>
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="min-w-0">
-        <header className="flex h-16 shrink-0 items-center gap-4 border-b bg-background px-5 sm:px-8">
+      <SidebarInset className="min-w-0 bg-background">
+        <header className="flex h-16 shrink-0 items-center gap-4 border-b bg-card px-5 sm:px-8">
           <div className="flex items-center gap-3">
             <SidebarTrigger
               aria-label={
@@ -249,7 +249,7 @@ export function DashboardShell({
               orientation="vertical"
               className="h-5 data-vertical:self-center"
             />
-            <span className="text-sm font-medium">
+            <span className="text-sm font-bold">
               {mode === "staff"
                 ? "Vận hành tại cổng"
                 : section === "events"

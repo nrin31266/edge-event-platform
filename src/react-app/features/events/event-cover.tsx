@@ -2,6 +2,12 @@ import { useState } from "react";
 import { RiCalendarEventLine } from "@remixicon/react";
 import { cn } from "@/lib/utils";
 import { formatEventDate } from "./format";
+import publisherVariants from "./cover-variants.json";
+
+const coverVariants: Record<
+  string,
+  { small: string; medium: string } | undefined
+> = publisherVariants;
 
 export function EventCover({
   imageUrl,
@@ -9,31 +15,53 @@ export function EventCover({
   startTime,
   className,
   compact = false,
+  priority = false,
 }: {
   imageUrl?: string | null;
   title: string;
   startTime: number;
   className?: string;
   compact?: boolean;
+  priority?: boolean;
 }) {
   const [failed, setFailed] = useState<string>();
+  const [retryOriginal, setRetryOriginal] = useState<string>();
+  const variants =
+    imageUrl && retryOriginal !== imageUrl
+      ? coverVariants[imageUrl]
+      : undefined;
+  const srcSet =
+    variants && !compact
+      ? `${variants.small} 300w, ${variants.medium} 768w`
+      : undefined;
+  const sizes = priority
+    ? "(min-width: 1280px) 660px, (min-width: 1024px) 52vw, calc(100vw - 2.5rem)"
+    : "(min-width: 1280px) 395px, (min-width: 1024px) 31vw, (min-width: 768px) 46vw, calc(100vw - 2.5rem)";
   const date = formatEventDate(startTime);
   return (
     <div
       className={cn(
-        "relative aspect-video overflow-hidden bg-primary text-primary-foreground",
+        "relative aspect-video overflow-hidden bg-event-ink text-event-on-ink",
         className,
       )}
     >
       {imageUrl && failed !== imageUrl ? (
         <img
-          src={imageUrl}
+          src={
+            variants ? (compact ? variants.small : variants.medium) : imageUrl
+          }
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           alt={`Ảnh bìa ${title}`}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           decoding="async"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full object-cover"
-          onError={() => setFailed(imageUrl)}
+          className="absolute inset-0 size-full object-cover object-center"
+          onError={() => {
+            if (variants) setRetryOriginal(imageUrl);
+            else setFailed(imageUrl);
+          }}
         />
       ) : (
         <div
@@ -51,16 +79,11 @@ export function EventCover({
                 : "flex flex-col gap-1"
             }
           >
-            {!compact ? (
-              <span className="text-xs font-semibold tracking-widest">
-                EDGE / EVENT
-              </span>
-            ) : null}
             <span
               className={
                 compact
                   ? "text-3xl font-semibold leading-none tabular-nums sm:text-4xl"
-                  : "text-6xl font-semibold leading-none tracking-tighter tabular-nums"
+                  : "text-6xl font-bold leading-none tracking-tight tabular-nums"
               }
             >
               {date.slice(0, 2)}
@@ -70,7 +93,7 @@ export function EventCover({
             </span>
           </div>
           {!compact ? (
-            <RiCalendarEventLine className="size-20 shrink-0 opacity-30" />
+            <RiCalendarEventLine className="size-16 shrink-0 text-event-accent opacity-70" />
           ) : null}
         </div>
       )}

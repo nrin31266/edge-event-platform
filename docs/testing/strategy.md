@@ -58,8 +58,8 @@ secrets/generated output, and final git diff.
 1. Run `pnpm dev` and open its printed URL at `/events`. Use an already migrated
    local D1 database; setup and optional local fixtures are documented in
    [development setup](../development/setup.md). Do not reset an existing DB for UI checks.
-2. Confirm the Edge Event header, Vietnamese hero, event cards, Luma/Stone/Blue
-   theme, and loaded Raleway font. Check 375px, tablet, and desktop widths for overflow.
+2. Confirm the Edge Event header, Đà Nẵng introduction, event covers
+   and loaded Raleway font. Check 375px, tablet, and desktop widths for overflow.
 3. Open a card, reload `/events/:slug`, then use Back/Forward. Confirm the
    selected list page survives in `?page=` and the back link.
 4. Verify nullable descriptions, long titles/locations, Vietnam date/time,

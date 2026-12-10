@@ -149,6 +149,16 @@ it("formats Unix milliseconds in Vietnam time, including a UTC day boundary", ()
   expect(formatEventTime(timestamp)).toBe("06:30");
 });
 
+it("shows only the date or dates for a whole-day schedule", () => {
+  const start = Date.parse("2026-12-15T00:00:00+07:00");
+  expect(
+    formatEventSchedule(start, Date.parse("2026-12-15T23:59:00+07:00")),
+  ).toBe("15/12/2026");
+  expect(
+    formatEventSchedule(start, Date.parse("2026-12-16T23:59:00+07:00")),
+  ).toBe("15/12/2026 – 16/12/2026");
+});
+
 it("retains only event discovery context in native detail and registration links", () => {
   expect(eventContextSearch(3, "?q=Hall+A&time=upcoming&token=private")).toBe(
     "?page=3&q=Hall+A&time=upcoming",

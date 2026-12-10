@@ -234,6 +234,25 @@ describe("Better Auth login actions", () => {
       password: "  ExamplePassword!  ",
     });
   });
+  it.each(["admin", "staff1", "staff2", "staff3"])(
+    "accepts the demo username %s through the email login endpoint",
+    async (username) => {
+      let requestBody: unknown;
+      const submit = createLoginSubmitter(
+        client(async (_input, init) => {
+          requestBody = JSON.parse(String(init?.body));
+          return Response.json({ user: session().user, redirect: false });
+        }),
+      );
+      expect(
+        await submit({ ...values, email: ` ${username.toUpperCase()} ` }),
+      ).toEqual({ status: "success" });
+      expect(requestBody).toEqual({
+        email: `${username}@edge-event-demo.test`,
+        password: values.password,
+      });
+    },
+  );
   it.each([401, 403, 429, 500])(
     "shows a safe Vietnamese error for HTTP %i and allows retry",
     async (status) => {

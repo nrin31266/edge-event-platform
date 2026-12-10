@@ -130,13 +130,15 @@ export function RegistrationForm({
   if (state.status === "success") return null;
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="border-b">
         <CardTitle className="flex items-center gap-2">
           <RiUserLine
             aria-hidden="true"
             className="size-5 text-muted-foreground"
           />
-          <h2 id="registration-form-heading">Thông tin người tham dự</h2>
+          <h2 id="registration-form-heading" className="font-bold">
+            Thông tin người tham dự
+          </h2>
         </CardTitle>
         <CardDescription>
           Các trường họ tên và email là bắt buộc. Bạn không cần đăng nhập để

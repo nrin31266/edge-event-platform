@@ -579,6 +579,72 @@ không tác động người dùng local khác.
 và seed lại. Chỉ dùng khi chấp nhận bỏ dữ liệu local. Không áp dụng fixture lên
 remote; production dùng bootstrap riêng bên dưới.
 
+### Dữ liệu trình diễn VKU và Đà Nẵng
+
+Bộ demo bổ sung 22 sự kiện có nguồn và ảnh công bố, cùng 6 tình huống thực hành.
+[Danh mục sự kiện](../../scripts/fixtures/demo-event-archive.json) ghi ngày, địa
+điểm, ảnh và nguồn. Lịch tháng 12 tham chiếu dùng vé trình diễn trong app.
+Nếu nguồn chỉ công bố ngày, thẻ sự kiện chỉ hiển thị ngày. Ảnh dùng URL HTTPS
+của nguồn. Giao diện chọn kích thước phù hợp, thử ảnh gốc nếu bản nhỏ lỗi,
+rồi hiện ngày nếu ảnh gốc cũng không tải được.
+
+| Ngày (giờ Việt Nam)       | Kịch bản                                                     |
+| ------------------------- | ------------------------------------------------------------ |
+| 14/12 08:00 – 16/12 19:00 | Ngày hội trải nghiệm VKU, đăng ký và quét vé thử             |
+| 15/12                     | Âm vang Mỹ Sơn, lịch tham khảo                               |
+| 16/12 14:00 – 16:00       | Workshop vi mạch đã hết chỗ                                  |
+| 18/12 10:00 – 11:00       | Hướng dẫn làm đồ án, một suất                                |
+| 18–20/12                  | Han River Christmas Market và Viettel Y-Fest, lịch tham khảo |
+
+Chuẩn bị dữ liệu trình diễn trên DB local. Chuỗi lệnh này giữ DB hiện tại.
+
+```bash
+pnpm db:migrate:local
+pnpm db:seed:local
+node scripts/seed-demo.mjs --local-grants > /tmp/edge-event-demo-local.sql
+pnpm db:query --file=/tmp/edge-event-demo-local.sql
+pnpm db:seed:demo-accounts local
+```
+
+`--local-grants` gán hai sự kiện thực hành cho Staff fixture local. Để diễn tập,
+dùng `/events/demo-vku-open-day` để nhận vé mới, rồi mở sự kiện đó trong Staff
+để check-in. Dùng `/admin/events/demo-vku-completed/analytics` để xem dữ liệu
+check-in giả lập đã chuẩn bị. Các đăng ký dựng sẵn có mã thống kê, còn vé QR
+thực hành được tạo qua luồng đăng ký của ứng dụng.
+
+Ở môi trường demo production, kiểm tra đúng DB, danh sách migration và lưu mốc
+Time Travel trước khi nhập. Nếu danh sách có migration đang chờ, áp dụng theo
+quy trình release ở trên trước khi seed dữ liệu.
+
+```bash
+pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production --remote
+pnpm exec wrangler d1 time-travel info DB --config wrangler.json --env production
+node scripts/seed-demo.mjs > /tmp/edge-event-demo-production.sql
+pnpm exec wrangler d1 execute DB --config wrangler.json --env production --remote --file=/tmp/edge-event-demo-production.sql
+pnpm db:seed:demo-accounts production
+```
+
+Lệnh seed tài khoản tạo `admin` và `staff1` đến `staff3` cho môi trường được
+chọn. Ba Staff được phân công Ngày hội trải nghiệm VKU và sự kiện một suất.
+Cả bốn đăng nhập tại `/login` bằng tên ngắn hoặc email tương ứng từ tệp
+`~/.local/share/edge-event-platform/ACCCOUNT.md`. Script tạo tệp với quyền đọc
+và ghi dành cho chủ tệp. Giữ tệp để chạy lại seed với cùng mật khẩu production.
+Lệnh chạy lại giữ mật khẩu và các phiên đã có. Khi chuyển máy, chuyển tệp qua
+kênh riêng trước khi chạy lại seed trên cùng DB production.
+
+Lần nâng cấp từ seed trước cập nhật ảnh và lịch các bản ghi demo còn nguyên,
+và gỡ khỏi danh sách các bản ghi mô phỏng dư. Các sự kiện đã chỉnh sửa, có vé
+tạo từ app hoặc có nhật ký quét thật được giữ lại. Gỡ chỉ đánh dấu bản ghi,
+giữ đăng ký và nhật ký hiện có. Seed bổ sung đăng ký mô phỏng cho sự kiện
+đã công bố hoặc đã hoàn tất trong danh mục, gồm các sự kiện demo cũ đã chỉ
+định. Lượt đăng ký thêm tuân theo sức chứa và chừa vé để diễn tập, trừ ca
+hết vé. Chạy lại đối chiếu bộ đếm mà không nhân bản dữ liệu. Staff fixture
+local có thể thực hành bằng vé mới phát hành qua app.
+
+Seed là thao tác dữ liệu riêng với deploy và migration. CI trên `main` chỉ
+kiểm tra migration production trước khi deploy. PR này không có migration
+schema mới.
+
 <a id="api-documentation-and-production-bootstrap"></a>
 
 ## Tài liệu API và tạo Admin đầu tiên trên production

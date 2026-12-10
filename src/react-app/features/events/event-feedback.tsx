@@ -37,7 +37,7 @@ export function EventLoading({
             ? "grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12"
             : list
               ? "flex flex-col gap-4"
-              : "grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+              : "grid gap-4 md:grid-cols-2 lg:grid-cols-3"
         }
       >
         {detail ? (
@@ -58,19 +58,19 @@ export function EventLoading({
               className={
                 list
                   ? "flex gap-4 rounded-xl border p-4 sm:gap-6 sm:p-5"
-                  : "overflow-hidden rounded-xl border"
+                  : "overflow-hidden rounded-xl border bg-card"
               }
             >
               <Skeleton
                 className={
                   list
-                    ? "aspect-square w-24 shrink-0 rounded-lg sm:w-36"
-                    : "aspect-[16/9] w-full rounded-none"
+                    ? "aspect-square w-20 shrink-0 rounded-lg sm:w-28"
+                    : "aspect-video w-full rounded-none"
                 }
               />
               <div
                 className={
-                  list ? "grid flex-1 content-start gap-4" : "grid gap-5 p-6"
+                  list ? "grid flex-1 content-start gap-4" : "grid gap-4 p-6"
                 }
               >
                 <Skeleton className="h-5 w-20" />
