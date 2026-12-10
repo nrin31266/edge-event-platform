@@ -819,5 +819,5 @@ it("shows one neutral login form for anonymous internal users", async () => {
   expect(
     screen.getByRole("heading", { name: "Đăng nhập Edge Event" }),
   ).toBeTruthy();
-  expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+  expect(screen.getAllByLabelText("Email hoặc tên đăng nhập")).toHaveLength(1);
 });

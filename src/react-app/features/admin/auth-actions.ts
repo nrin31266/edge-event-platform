@@ -20,13 +20,20 @@ export function createLoginSubmitter(client: AdminAuthClient = authClient) {
   let locked = false;
   return async (values: SignInInput): Promise<LoginResult> => {
     if (locked) return { status: "ignored" };
-    const parsed = signInSchema.safeParse(values);
+    const username = values.email.trim().toLowerCase();
+    const email = /^(admin|staff[1-3])$/.test(username)
+      ? `${username}@edge-event-demo.test`
+      : username;
+    const parsed = signInSchema.safeParse({ ...values, email });
     if (!parsed.success) {
       const fields: Partial<Record<keyof SignInInput, string>> = {};
       for (const issue of parsed.error.issues) {
         const name = issue.path[0];
         if ((name === "email" || name === "password") && !fields[name])
-          fields[name] = issue.message;
+          fields[name] =
+            name === "email"
+              ? "Nhập email hợp lệ hoặc tên đăng nhập demo."
+              : issue.message;
       }
       return { status: "invalid", fields };
     }

@@ -68,6 +68,7 @@
     "db:query": "wrangler d1 execute edge-event-db --local",
     "db:reset:local": "node scripts/reset-local-d1.mjs",
     "db:seed:local": "wrangler d1 execute edge-event-db --local --file=scripts/fixtures/local-d1-seed.sql",
+    "db:seed:demo-accounts": "node scripts/seed-demo-accounts.mjs",
     "db:prepare:local": "pnpm db:reset:local && pnpm db:migrate:local && pnpm db:seed:local",
     "db:studio": "drizzle-kit studio",
     "test:integration": "vitest run",

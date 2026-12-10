@@ -127,7 +127,9 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             ) : null}
             <FieldGroup>
               <Field data-invalid={!!errors.email} data-disabled={pending}>
-                <FieldLabel htmlFor="admin-email">Email</FieldLabel>
+                <FieldLabel htmlFor="admin-email">
+                  Email hoặc tên đăng nhập
+                </FieldLabel>
                 <InputGroup>
                   <InputGroupAddon>
                     <RiMailLine aria-hidden="true" />
@@ -135,7 +137,7 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                   <InputGroupInput
                     id="admin-email"
                     name="email"
-                    type="email"
+                    type="text"
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}

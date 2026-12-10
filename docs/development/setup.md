@@ -596,11 +596,14 @@ rồi hiện ngày nếu ảnh gốc cũng không tải được.
 | 18/12 10:00 – 11:00       | Hướng dẫn làm đồ án, một suất                                |
 | 18–20/12                  | Han River Christmas Market và Viettel Y-Fest, lịch tham khảo |
 
-Sau khi migrate và seed tài khoản fixture local, tạo dữ liệu trình diễn:
+Chuẩn bị dữ liệu trình diễn trên DB local. Chuỗi lệnh này giữ DB hiện tại.
 
 ```bash
+pnpm db:migrate:local
+pnpm db:seed:local
 node scripts/seed-demo.mjs --local-grants > /tmp/edge-event-demo-local.sql
 pnpm db:query --file=/tmp/edge-event-demo-local.sql
+pnpm db:seed:demo-accounts local
 ```
 
 `--local-grants` gán hai sự kiện thực hành cho Staff fixture local. Để diễn tập,
@@ -609,14 +612,25 @@ dùng `/events/demo-vku-open-day` để nhận vé mới, rồi mở sự kiện
 check-in giả lập đã chuẩn bị. Các đăng ký dựng sẵn có mã thống kê, còn vé QR
 thực hành được tạo qua luồng đăng ký của ứng dụng.
 
-Ở môi trường demo production, kiểm tra đúng DB và lưu mốc Time Travel trước khi
-nhập. Tạo SQL bằng lệnh bên dưới để giữ nguyên tài khoản, quyền phân công và
-phiên làm việc production. Staff production được Admin phân công từ giao diện.
+Ở môi trường demo production, kiểm tra đúng DB, danh sách migration và lưu mốc
+Time Travel trước khi nhập. Nếu danh sách có migration đang chờ, áp dụng theo
+quy trình release ở trên trước khi seed dữ liệu.
 
 ```bash
+pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production --remote
+pnpm exec wrangler d1 time-travel info DB --config wrangler.json --env production
 node scripts/seed-demo.mjs > /tmp/edge-event-demo-production.sql
 pnpm exec wrangler d1 execute DB --config wrangler.json --env production --remote --file=/tmp/edge-event-demo-production.sql
+pnpm db:seed:demo-accounts production
 ```
+
+Lệnh seed tài khoản tạo `admin` và `staff1` đến `staff3` cho môi trường được
+chọn. Ba Staff được phân công Ngày hội trải nghiệm VKU và sự kiện một suất.
+Cả bốn đăng nhập tại `/login` bằng tên ngắn hoặc email tương ứng từ tệp
+`~/.local/share/edge-event-platform/ACCCOUNT.md`. Script tạo tệp với quyền đọc
+và ghi dành cho chủ tệp. Giữ tệp để chạy lại seed với cùng mật khẩu production.
+Lệnh chạy lại giữ mật khẩu và các phiên đã có. Khi chuyển máy, chuyển tệp qua
+kênh riêng trước khi chạy lại seed trên cùng DB production.
 
 Lần nâng cấp từ seed trước cập nhật ảnh và lịch các bản ghi demo còn nguyên,
 và gỡ khỏi danh sách các bản ghi mô phỏng dư. Các sự kiện đã chỉnh sửa, có vé
