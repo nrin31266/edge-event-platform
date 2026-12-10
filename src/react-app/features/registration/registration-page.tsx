@@ -41,7 +41,7 @@ export function RegistrationPage({
   if (receipt)
     return <RegistrationSuccess receipt={receipt} backUrl={backUrl} />;
   return (
-    <div className="flex flex-col gap-8 pb-14">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 pb-14">
       <nav aria-label="Điều hướng đăng ký">
         <Button
           variant="ghost"
@@ -53,7 +53,7 @@ export function RegistrationPage({
         </Button>
       </nav>
       <header className="flex max-w-2xl flex-col gap-3">
-        <h1 className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
           Đăng ký tham dự
         </h1>
       </header>
@@ -84,9 +84,9 @@ export function RegistrationPage({
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
           <aside
             aria-label="Sự kiện bạn đăng ký"
-            className="min-w-0 lg:order-2"
+            className="min-w-0 lg:sticky lg:top-6 lg:order-2"
           >
-            <Card className="overflow-hidden pt-0">
+            <Card className="overflow-hidden border pt-0">
               <EventCover
                 imageUrl={state.data.imageUrl}
                 title={state.data.title}

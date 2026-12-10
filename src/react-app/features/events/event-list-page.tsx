@@ -44,54 +44,65 @@ export function EventListPage({ page }: { page: number }) {
     <>
       <section
         aria-labelledby="browse-heading"
-        className="relative overflow-hidden rounded-4xl border bg-muted/40 px-6 py-10 sm:px-10 sm:py-14 lg:px-14 lg:py-16"
+        className="grid overflow-hidden rounded-xl bg-event-ink text-event-on-ink md:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full border-[48px] border-primary/5"
-        />
-        <div className="relative flex max-w-2xl flex-col items-start gap-6">
+        <div className="flex flex-col items-start justify-center gap-5 px-6 py-8 md:px-10 lg:px-12 lg:py-12">
           <h1
             id="browse-heading"
-            className="text-4xl font-semibold leading-tight tracking-tight text-balance sm:text-5xl lg:text-6xl"
+            className="max-w-[20ch] text-3xl font-bold leading-[1.08] tracking-tight text-balance sm:text-4xl lg:text-5xl"
           >
-            Gặp gỡ ý tưởng.
-            <br />
-            Kết nối trải nghiệm.
+            Khám phá sự kiện <span className="block">tại Đà Nẵng</span>
           </h1>
-          <p className="max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Khám phá sự kiện, tìm cơ hội học hỏi và kết nối. Chọn trải nghiệm
-            tiếp theo của bạn cùng Edge Event Platform.
+          <p className="max-w-[42ch] leading-relaxed text-event-accent">
+            Tìm hoạt động tại VKU và quanh thành phố, đăng ký và lưu vé QR.
           </p>
           <Button
+            variant="secondary"
             size="lg"
-            className="rounded-full px-6"
             nativeButton={false}
             render={<a href="#event-list" />}
           >
-            Khám phá sự kiện
+            Xem lịch sự kiện
             <RiArrowDownLine aria-hidden="true" data-icon="inline-end" />
           </Button>
         </div>
+        <figure className="relative aspect-[2.5] overflow-hidden md:aspect-auto">
+          <img
+            src="/da-nang-dragon-bridge.webp"
+            alt="Cầu Rồng bắc qua sông Hàn về đêm"
+            width={1600}
+            height={900}
+            fetchPriority="high"
+            className="absolute inset-0 size-full object-cover"
+          />
+          <figcaption className="absolute right-3 bottom-3 rounded-md bg-event-ink px-2 py-1 text-xs text-event-on-ink">
+            <a href="https://commons.wikimedia.org/wiki/File:Da_Nang_Dragon_Bridge_(II).jpg">
+              Supanut Arunoprayote
+            </a>
+            {" · "}
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          </figcaption>
+        </figure>
       </section>
       <section
         id="event-list"
         aria-label="Danh sách sự kiện"
         className="flex scroll-mt-6 flex-col gap-6 pb-12"
       >
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-7">
           <div className="flex items-baseline gap-3">
-            <h2 className="text-2xl font-semibold tracking-tight">Sự kiện</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Lịch sự kiện</h2>
             {state.status === "success" ? (
               <span role="status" className="text-sm text-muted-foreground">
                 {state.data.pagination.total} kết quả
               </span>
             ) : null}
           </div>
-          <fieldset className="flex gap-1 rounded-lg border p-1">
+          <fieldset className="flex gap-1 rounded-lg border bg-card p-1">
             <legend className="sr-only">Kiểu hiển thị</legend>
             <Button
-              size="icon"
+              size="icon-lg"
+              className="size-11"
               variant={view === "grid" ? "secondary" : "ghost"}
               aria-pressed={view === "grid"}
               aria-label="Dạng lưới"
@@ -101,7 +112,8 @@ export function EventListPage({ page }: { page: number }) {
               <RiGridLine aria-hidden="true" />
             </Button>
             <Button
-              size="icon"
+              size="icon-lg"
+              className="size-11"
               variant={view === "list" ? "secondary" : "ghost"}
               aria-pressed={view === "list"}
               aria-label="Dạng danh sách"
@@ -114,7 +126,7 @@ export function EventListPage({ page }: { page: number }) {
         </div>
         <AutoFilterForm
           action="/events"
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-xl border bg-card p-4 md:flex md:flex-nowrap"
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-lg border bg-card p-4 md:flex md:flex-nowrap"
         >
           <input type="hidden" name="view" value={view} />
           <Field className="col-span-2 min-w-0 md:w-auto md:flex-1">
@@ -174,7 +186,7 @@ export function EventListPage({ page }: { page: number }) {
                 className={
                   view === "list"
                     ? "flex flex-col gap-4"
-                    : "grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+                    : "grid gap-4 md:grid-cols-2 lg:grid-cols-3"
                 }
               >
                 {state.data.events.map((event) => (

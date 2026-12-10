@@ -68,7 +68,7 @@ export function AdminEventList({
       </AdminHeading>
       <AutoFilterForm
         action="/admin/events"
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
       >
         <Field className="min-w-0 basis-full sm:max-w-md sm:flex-1 sm:basis-auto">
           <FieldLabel htmlFor="admin-event-search">Tìm sự kiện</FieldLabel>
@@ -147,7 +147,7 @@ export function AdminEventList({
                 {state.data.events.map((event) => (
                   <li
                     key={event.id}
-                    className="grid gap-4 rounded-xl border p-5"
+                    className="grid gap-4 rounded-xl border bg-card p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <Link
@@ -184,12 +184,12 @@ export function AdminEventList({
                   </li>
                 ))}
               </ul>
-              <div className="hidden min-w-0 rounded-xl border md:block">
+              <div className="hidden min-w-0 overflow-hidden rounded-xl border bg-card md:block">
                 <Table>
                   <TableCaption className="sr-only">
                     Sự kiện trong hệ thống, bao gồm bản nháp và sự kiện đã đóng.
                   </TableCaption>
-                  <TableHeader>
+                  <TableHeader className="bg-muted/70">
                     <TableRow>
                       <TableHead>Sự kiện</TableHead>
                       <TableHead>Trạng thái</TableHead>

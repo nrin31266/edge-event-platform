@@ -163,7 +163,7 @@ export function StaffWorkspace({
             <RiArrowLeftLine aria-hidden="true" data-icon="inline-start" />
           </Button>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h1 className="line-clamp-2 break-words text-xl font-semibold tracking-tight">
+            <h1 className="line-clamp-2 break-words text-xl font-bold tracking-tight">
               {data.title}
             </h1>
             <p className="break-words text-xs text-muted-foreground">
@@ -204,7 +204,7 @@ export function StaffWorkspace({
             />
           </div>
           <aside
-            className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4"
+            className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:p-6"
             aria-label="Thông tin sự kiện"
           >
             <dl className="grid grid-cols-2 gap-4">
@@ -295,7 +295,9 @@ export function StaffWorkspace({
                             : "Sắp diễn ra"}
                       </Badge>
                     </div>
-                    <CardTitle className="break-words">{event.title}</CardTitle>
+                    <CardTitle className="break-words font-bold">
+                      {event.title}
+                    </CardTitle>
                     <CardDescription>
                       {formatEventDate(event.startTime)} ·{" "}
                       {formatEventTime(event.startTime)} →{" "}

@@ -136,7 +136,7 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         </Button>
       </nav>
       <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           Vé tham dự của bạn
         </h1>
         <p className="leading-relaxed text-muted-foreground">
@@ -180,10 +180,8 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
         </div>
       ) : ticket && status ? (
         <Card className="overflow-hidden border-primary/20 pt-0">
-          <div className="flex items-center justify-between gap-3 bg-primary px-6 py-4 text-primary-foreground">
-            <span className="text-xs font-semibold tracking-widest">
-              EDGE EVENT / ADMISSION
-            </span>
+          <div className="flex items-center justify-between gap-3 bg-event-ink px-6 py-4 text-event-on-ink">
+            <span className="text-sm font-bold">Vé tham dự Edge Event</span>
             <RiTicketLine aria-hidden="true" className="size-5" />
           </div>
           <CardHeader className="gap-4">
@@ -294,7 +292,7 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                 nhân viên sẽ xác nhận tại điểm check-in.
               </p>
             </div>
-            <div className="flex min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5 border-t border-dashed pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-7">
               {cancelling ? (
                 <p
                   role="status"

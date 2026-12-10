@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  RiCalendarEventLine,
   RiEyeLine,
   RiEyeOffLine,
   RiLoginBoxLine,
@@ -69,12 +70,32 @@ export function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   return (
     <main
       id="main-content"
-      className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10"
+      className="mx-auto grid min-h-svh w-full max-w-6xl items-center gap-6 p-5 sm:p-10 md:grid-cols-2 md:gap-12"
     >
-      <Card>
+      <div className="relative hidden min-h-[32rem] flex-col justify-between overflow-hidden rounded-xl bg-event-ink p-8 text-event-on-ink md:flex">
+        <div className="flex items-center gap-3 text-lg font-bold">
+          <RiCalendarEventLine
+            aria-hidden="true"
+            className="size-6 text-event-accent"
+          />
+          Edge Event
+        </div>
+        <div className="relative">
+          <p className="max-w-[11ch] text-5xl font-bold leading-tight tracking-tight">
+            Điều hành sự kiện
+          </p>
+          <p className="mt-4 max-w-[32ch] leading-relaxed text-event-accent">
+            Quản lý lịch, theo dõi đăng ký và check-in tại cổng.
+          </p>
+        </div>
+      </div>
+      <Card className="mx-auto w-full max-w-sm">
         <CardHeader>
           <CardTitle>
-            <h1 id="admin-login-heading" className="text-2xl font-semibold">
+            <h1
+              id="admin-login-heading"
+              className="text-2xl font-bold tracking-tight"
+            >
               Đăng nhập Edge Event
             </h1>
           </CardTitle>

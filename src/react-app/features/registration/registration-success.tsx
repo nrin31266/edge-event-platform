@@ -107,7 +107,7 @@ export function RegistrationSuccess({
           id="registration-success-heading"
           tabIndex={-1}
           ref={headingRef}
-          className="text-3xl font-semibold leading-tight tracking-tight outline-none sm:text-4xl"
+          className="text-3xl font-bold leading-tight tracking-tight outline-none sm:text-4xl"
         >
           Bạn đã có chỗ tham dự.
         </h1>
@@ -116,10 +116,8 @@ export function RegistrationSuccess({
         </p>
       </div>
       <Card className="overflow-hidden border-primary/20 pt-0">
-        <div className="flex items-center justify-between gap-4 bg-primary px-6 py-4 text-primary-foreground">
-          <span className="text-xs font-semibold tracking-widest">
-            EDGE EVENT / ĐÃ GIỮ CHỖ
-          </span>
+        <div className="flex items-center justify-between gap-4 bg-event-ink px-6 py-4 text-event-on-ink">
+          <span className="text-sm font-bold">EDGE EVENT / ĐÃ GIỮ CHỖ</span>
           <RiCheckLine aria-hidden="true" className="size-5" />
         </div>
         <CardHeader>

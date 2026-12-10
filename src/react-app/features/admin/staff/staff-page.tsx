@@ -51,7 +51,7 @@ function StaffList({ accounts }: { accounts: StaffAccount[] }) {
             Danh sách {accounts.length} tài khoản Staff. Thời gian theo giờ Việt
             Nam (UTC+7).
           </TableCaption>
-          <TableHeader>
+          <TableHeader className="bg-muted/70">
             <TableRow>
               <TableHead>Nhân viên</TableHead>
               <TableHead>Vai trò</TableHead>

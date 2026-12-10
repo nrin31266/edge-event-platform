@@ -111,6 +111,7 @@ it("previews the entered date and information, then creates only after confirmat
   });
 });
 it("publishes immediately only after preview confirmation when selected", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(event.startTime - 60_000);
   vi.mocked(globalThis.fetch).mockResolvedValue(
     Response.json({ ...event, status: "published" }),
   );

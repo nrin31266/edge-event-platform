@@ -21,7 +21,7 @@ export function EventCover({
   return (
     <div
       className={cn(
-        "relative aspect-video overflow-hidden bg-primary text-primary-foreground",
+        "relative aspect-video overflow-hidden bg-event-ink text-event-on-ink",
         className,
       )}
     >
@@ -32,7 +32,7 @@ export function EventCover({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full object-cover"
+          className="absolute inset-0 size-full object-cover object-center"
           onError={() => setFailed(imageUrl)}
         />
       ) : (
@@ -51,16 +51,11 @@ export function EventCover({
                 : "flex flex-col gap-1"
             }
           >
-            {!compact ? (
-              <span className="text-xs font-semibold tracking-widest">
-                EDGE / EVENT
-              </span>
-            ) : null}
             <span
               className={
                 compact
                   ? "text-3xl font-semibold leading-none tabular-nums sm:text-4xl"
-                  : "text-6xl font-semibold leading-none tracking-tighter tabular-nums"
+                  : "text-6xl font-bold leading-none tracking-tight tabular-nums"
               }
             >
               {date.slice(0, 2)}
@@ -70,7 +65,7 @@ export function EventCover({
             </span>
           </div>
           {!compact ? (
-            <RiCalendarEventLine className="size-20 shrink-0 opacity-30" />
+            <RiCalendarEventLine className="size-16 shrink-0 text-event-accent opacity-70" />
           ) : null}
         </div>
       )}

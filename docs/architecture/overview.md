@@ -325,11 +325,16 @@ Frontend `@/*` resolves to `src/react-app/*` in TypeScript and Vite, without
 installed collection and its dependencies are intentional, including Recharts for
 the attendance charts.
 
-Preset `b1aIuQ2XC`: Luma (`base-luma`), Stone base, Blue theme and charts, Raleway,
-inherited heading font, Remix Icon, Large radius, subtle menu accent, and
-default-translucent menu color. `index.css` owns the theme tokens;
-`components.json` owns shadcn configuration. Reuse these rather than introducing a
-second design system or arbitrary per-component colors.
+Preset `b1aIuQ2XC` provides the Luma shadcn components, Raleway and Remix Icon.
+`index.css` owns the surface, text, focus and chart tokens. The public calendar
+uses light surfaces with a navy introduction and photo-led event cards. Admin
+and Staff share a navy navigation rail, white working surfaces and visible focus
+states. Receipt, ticket and scanner use the same navy accents. `components.json`
+owns shadcn configuration and `index.css` supplies both light and dark tokens.
+
+The bundled, resized Cầu Rồng photograph is by
+[Supanut Arunoprayote](https://commons.wikimedia.org/wiki/File:Da_Nang_Dragon_Bridge_(II).jpg),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Tailwind source detection is scoped to `src/react-app/` through the stylesheet's
 `source(".")` import. Documentation and vendored skills must not generate application

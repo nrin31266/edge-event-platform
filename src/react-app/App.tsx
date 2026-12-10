@@ -69,21 +69,20 @@ function PublicApp() {
       >
         Đến nội dung chính
       </a>
-      <header className="border-b">
-        <div className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-2 px-5 py-4 sm:gap-3 sm:px-8">
           <Link
             to="/events"
             aria-label="Edge Event Platform — Trang chủ"
-            className="flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:gap-3"
           >
             <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <RiCalendarEventLine aria-hidden="true" className="size-6" />
             </span>
             <span className="flex flex-col">
-              <span className="text-lg font-semibold leading-tight tracking-tight">
+              <span className="font-bold leading-tight tracking-tight sm:text-lg">
                 Edge Event
               </span>
-              <span className="text-xs text-muted-foreground">Platform</span>
             </span>
           </Link>
           <nav
@@ -93,13 +92,13 @@ function PublicApp() {
             <Link
               to="/events"
               aria-current={route.kind === "list" ? "page" : undefined}
-              className="rounded-full bg-accent px-3 py-2 text-sm font-medium text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:px-4"
+              className="rounded-lg px-3 py-3 text-sm font-bold aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:px-4"
             >
               Sự kiện
             </Link>
             <Link
               to="/login"
-              className="rounded-full px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary sm:px-4"
+              className="rounded-lg border px-3 py-3 text-sm font-bold hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary sm:px-4"
             >
               Đăng nhập
             </Link>
@@ -145,7 +144,7 @@ function PublicApp() {
           </div>
         )}
       </main>
-      <footer className="border-t">
+      <footer className="border-t bg-card">
         <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-3 px-5 py-6 text-xs text-muted-foreground sm:px-8">
           <p>Edge Event Platform</p>
         </div>

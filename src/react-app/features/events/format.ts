@@ -20,5 +20,9 @@ export function formatEventTime(timestamp: number): string {
 export function formatEventSchedule(start: number, end: number): string {
   const firstDay = formatEventDate(start);
   const lastDay = formatEventDate(end);
-  return `${firstDay} · ${formatEventTime(start)} – ${firstDay === lastDay ? "" : `${lastDay} · `}${formatEventTime(end)}`;
+  const firstTime = formatEventTime(start);
+  const lastTime = formatEventTime(end);
+  if (firstTime === "00:00" && lastTime === "23:59")
+    return firstDay === lastDay ? firstDay : `${firstDay} – ${lastDay}`;
+  return `${firstDay} · ${firstTime} – ${firstDay === lastDay ? "" : `${lastDay} · `}${lastTime}`;
 }
