@@ -210,6 +210,8 @@ discard ownership. Error text/response bodies are never displayed or logged.
 Sessions still revalidate on focus, every minute and at expiration. Visibility
 and pagehide lock mutations synchronously; visible/pageshow revalidate through the
 same Better Auth client, and only the latest restore can release that lock.
+Once the anonymous login form is visible, background verification preserves its
+fields and focus in memory. A verified session redirects to the matching workspace.
 Document navigation preserves reload/history; a back/forward-cache restore
 rechecks the session before allowing new mutations; cached content remains visible
 only while its previously verified owner is unexpired. Dirty forms register a

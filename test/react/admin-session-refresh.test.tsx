@@ -821,3 +821,43 @@ it("shows one neutral login form for anonymous internal users", async () => {
   ).toBeTruthy();
   expect(screen.getAllByLabelText("Email hoặc tên đăng nhập")).toHaveLength(1);
 });
+
+it.each([200, 503])(
+  "keeps the anonymous login form mounted through a tab switch with session status %i",
+  async (status) => {
+    window.history.replaceState(null, "", "/login");
+    sessionReply = async () => Response.json(null);
+    render(<AdminArea route="login" />);
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    const email = screen.getByLabelText<HTMLInputElement>(
+      "Email hoặc tên đăng nhập",
+    );
+    const password = screen.getByLabelText<HTMLInputElement>("Mật khẩu");
+    fireEvent.change(email, { target: { value: "staff1" } });
+    fireEvent.change(password, { target: { value: "TestPassword!123" } });
+    password.focus();
+    let visible = false;
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
+      visible ? "visible" : "hidden",
+    );
+    const pending = deferred();
+    sessionReply = () => pending.promise;
+    const count = sessionRequests;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(email.isConnected).toBe(true);
+    await act(async () => {
+      visible = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(sessionRequests).toBeGreaterThan(count);
+    expect(password.isConnected).toBe(true);
+    await complete(pending, Response.json(null, { status }));
+    expect(screen.getByLabelText("Email hoặc tên đăng nhập")).toBe(email);
+    expect(screen.getByLabelText("Mật khẩu")).toBe(password);
+    expect(email.value).toBe("staff1");
+    expect(password.value).toBe("TestPassword!123");
+    expect(document.activeElement).toBe(password);
+    expect(window.location.replace).not.toHaveBeenCalled();
+  },
+);
