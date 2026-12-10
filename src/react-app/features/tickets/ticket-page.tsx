@@ -7,7 +7,6 @@ import {
   RiInformationLine,
   RiUserLine,
   RiCalendarLine,
-  RiTimeLine,
   RiMapPinLine,
   RiCheckboxCircleLine,
   RiCloseCircleLine,
@@ -24,7 +23,11 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatEventDate, formatEventTime } from "@/features/events/format";
+import {
+  formatEventDate,
+  formatEventSchedule,
+  formatEventTime,
+} from "@/features/events/format";
 import type { TicketClaimData } from "../../../shared/types/api";
 import { fetchTicket, cancelTicket, TicketApiError } from "./api";
 import {
@@ -237,29 +240,13 @@ export function TicketPage({ ticketCode, token }: TicketRoute) {
                 <div>
                   <dt className="flex items-center gap-2 text-sm text-muted-foreground">
                     <RiCalendarLine aria-hidden="true" className="size-4" />
-                    Bắt đầu
+                    Lịch diễn ra
                   </dt>
                   <dd className="mt-1">
-                    <time
-                      dateTime={new Date(ticket.event.startTime).toISOString()}
-                    >
-                      {formatEventTime(ticket.event.startTime)} ·{" "}
-                      {formatEventDate(ticket.event.startTime)}
-                    </time>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <RiTimeLine aria-hidden="true" className="size-4" />
-                    Kết thúc
-                  </dt>
-                  <dd className="mt-1">
-                    <time
-                      dateTime={new Date(ticket.event.endTime).toISOString()}
-                    >
-                      {formatEventTime(ticket.event.endTime)} ·{" "}
-                      {formatEventDate(ticket.event.endTime)}
-                    </time>
+                    {formatEventSchedule(
+                      ticket.event.startTime,
+                      ticket.event.endTime,
+                    )}
                   </dd>
                 </div>
                 <div>

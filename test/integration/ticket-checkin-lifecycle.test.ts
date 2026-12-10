@@ -48,9 +48,11 @@ async function seedStaffSession() {
   return token;
 }
 
-async function seedTicketFixture(): Promise<TicketFixture> {
+async function seedTicketFixture(
+  prefix = "reg_ticket_",
+): Promise<TicketFixture> {
   const eventId = `evt_ticket_${crypto.randomUUID().slice(0, 8)}`;
-  const registrationId = `reg_ticket_${crypto.randomUUID().slice(0, 8)}`;
+  const registrationId = `${prefix}${crypto.randomUUID().slice(0, 8)}`;
   const rawToken = `tkn_${crypto.randomUUID()}`;
   const ticketCode = `EVT-${crypto.randomUUID().slice(0, 5).toUpperCase()}`;
   const attendeeEmail = `${registrationId}@example.test`;
@@ -131,6 +133,35 @@ afterEach(async () => {
 });
 
 describe("ticket claim", () => {
+  it("keeps simulated registrations available for counts only", async () => {
+    const ticket = await seedTicketFixture("demo-reg-test-");
+    const staffToken = await seedStaffSession();
+    const claim = await exports.default.fetch(
+      `https://example.test/api/tickets/${ticket.ticketCode}?token=${ticket.rawToken}`,
+    );
+    const checkin = await scan(staffToken, ticket.eventId, ticket.rawToken);
+    const cancel = await exports.default.fetch(
+      `https://example.test/api/events/${ticket.eventId}/cancel-registration`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attendeeEmail: ticket.attendeeEmail,
+          ticketCode: ticket.ticketCode,
+        }),
+      },
+    );
+    expect([claim.status, checkin.status, cancel.status]).toEqual([
+      404, 404, 400,
+    ]);
+    const counts = await env.DB.prepare(
+      "SELECT r.status, e.current_registrations FROM registrations r JOIN events e ON e.id = r.event_id WHERE r.id = ?",
+    );
+    await expect(counts.bind(ticket.registrationId).first()).resolves.toEqual({
+      status: "confirmed",
+      current_registrations: 1,
+    });
+  });
   it("returns a ticket only when its opaque token is valid", async () => {
     const ticket = await seedTicketFixture();
 

@@ -21,15 +21,16 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { formatEventDate, formatEventTime } from "@/features/events/format";
 import { localTicketLink } from "@/features/tickets/navigation";
 import type { RegistrationReceipt } from "./api";
 
 export function RegistrationSuccess({
   receipt,
+  schedule,
   backUrl,
 }: {
   receipt: RegistrationReceipt;
+  schedule: string;
   backUrl: string;
 }) {
   const ticketLink = localTicketLink(receipt.claimUrl, window.location.origin);
@@ -124,10 +125,7 @@ export function RegistrationSuccess({
           <CardTitle>
             <h2 className="break-words">{receipt.eventTitle}</h2>
           </CardTitle>
-          <CardDescription>
-            {formatEventTime(receipt.startTime)} ·{" "}
-            {formatEventDate(receipt.startTime)} (UTC+7)
-          </CardDescription>
+          <CardDescription>{schedule} (UTC+7)</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           <dl className="grid gap-5 sm:grid-cols-2">

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -71,7 +70,6 @@ const literal = (value) =>
       ? String(value)
       : `'${value.replaceAll("'", "''")}'`;
 const row = (values) => `(${values.map(literal).join(", ")})`;
-const hash = (value) => createHash("sha256").update(value).digest("hex");
 
 const untouchedFixture = `events.created_by IS NULL AND events.created_at = events.updated_at
     AND events.id = events.slug AND events.deleted_at IS NULL
@@ -240,11 +238,10 @@ Nguồn: ${cover("vedc-final").source}`,
           `${attendeeNames[index % attendeeNames.length]} · Demo ${slot}`,
           `${key}.${slot}@example.test`,
           `DEMO-${key.toUpperCase()}-${slot}`,
-          hash(`seed-only:${registrationId}`),
         ]);
       });
       const eventId = literal(id);
-      return `WITH candidates (slot, id, name, email, ticket_code, token_hash) AS (
+      return `WITH candidates (slot, id, name, email, ticket_code) AS (
       VALUES ${candidates.join(",\n")}
     ), available AS (
       SELECT e.id AS event_id, c.*,
@@ -268,7 +265,7 @@ Nguồn: ${cover("vedc-final").source}`,
     )
     INSERT INTO registrations
       (id, event_id, attendee_name, attendee_email, ticket_code, qr_token_hash, status, checked_in_at, created_at, updated_at)
-    SELECT id, event_id, name, email, ticket_code, token_hash,
+    SELECT id, event_id, name, email, ticket_code, lower(hex(randomblob(32))),
       CASE WHEN checked_in_at IS NULL THEN 'confirmed' ELSE 'checked_in' END,
       checked_in_at, created_at, COALESCE(checked_in_at, created_at)
     FROM available WHERE true ON CONFLICT DO NOTHING;`;
@@ -297,9 +294,10 @@ Nguồn: ${cover("vedc-final").source}`,
         AND status = 'published' AND current_registrations = 0 AND ${untouchedFixture};`,
     ...registrationInserts,
     `WITH demo_totals AS (
-      SELECT event_id, count(*) AS total FROM registrations
-      WHERE status != 'cancelled' AND event_id IN (${countedEvents})
-      GROUP BY event_id
+      SELECT e.id AS event_id, count(r.id) AS total FROM events e
+      LEFT JOIN registrations r ON r.event_id = e.id AND r.status != 'cancelled'
+      WHERE e.id IN (${countedEvents}) AND e.deleted_at IS NULL
+      GROUP BY e.id
     )
     UPDATE events SET current_registrations = demo_totals.total
     FROM demo_totals

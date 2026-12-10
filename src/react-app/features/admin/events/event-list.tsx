@@ -142,7 +142,7 @@ export function AdminEventList({
           ) : (
             <>
               <ul
-                className="grid gap-3 md:hidden"
+                className="grid gap-3 md:grid-cols-2 xl:hidden"
                 aria-label="Sự kiện trong hệ thống"
               >
                 {state.data.events.map((event) => (
@@ -194,7 +194,7 @@ export function AdminEventList({
                   </li>
                 ))}
               </ul>
-              <div className="hidden min-w-0 overflow-hidden rounded-xl border bg-card md:block">
+              <div className="hidden min-w-0 overflow-hidden rounded-xl border bg-card xl:block">
                 <Table>
                   <TableCaption className="sr-only">
                     Sự kiện trong hệ thống, bao gồm bản nháp và sự kiện đã đóng.

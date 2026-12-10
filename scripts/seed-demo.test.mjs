@@ -109,6 +109,19 @@ test("demo seed is repeatable and preserves edits, existing records and auth", (
       .title,
     "Cloud Computing Summit 2026",
   );
+
+  db.exec(
+    `UPDATE registrations SET status = 'cancelled' WHERE event_id = 'demo-vku-full';`,
+  );
+  db.exec(seed);
+  assert.equal(
+    db
+      .prepare(
+        "SELECT current_registrations FROM events WHERE id = 'demo-vku-full'",
+      )
+      .get().current_registrations,
+    0,
+  );
 });
 
 test("updates unchanged covers and retires only unused rows of the previous demo set", () => {

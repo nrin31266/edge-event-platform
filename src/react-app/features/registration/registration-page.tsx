@@ -17,8 +17,7 @@ import {
   EventLoading,
 } from "@/features/events/event-feedback";
 import {
-  formatEventDate,
-  formatEventTime,
+  formatEventSchedule,
   formatRemainingTickets,
 } from "@/features/events/format";
 import { useEventRequest } from "@/features/events/use-event-request";
@@ -40,10 +39,13 @@ export function RegistrationPage({
     [slug],
   );
   const { state, retry } = useEventRequest(load);
-  const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    receipt: RegistrationReceipt;
+    schedule: string;
+  } | null>(null);
   const backUrl = `/events/${encodeURIComponent(slug)}${eventContextSearch(page, window.location.search)}`;
-  if (receipt)
-    return <RegistrationSuccess receipt={receipt} backUrl={backUrl} />;
+  if (confirmation)
+    return <RegistrationSuccess {...confirmation} backUrl={backUrl} />;
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 pb-14">
       <nav aria-label="Điều hướng đăng ký">
@@ -112,12 +114,11 @@ export function RegistrationPage({
                     className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                   />
                   <span>
-                    {formatEventTime(state.data.startTime)} ·{" "}
-                    {formatEventDate(state.data.startTime)}
+                    {formatEventSchedule(
+                      state.data.startTime,
+                      state.data.endTime,
+                    )}
                     <span className="block text-xs text-muted-foreground">
-                      Đến {formatEventTime(state.data.endTime)} ·{" "}
-                      {formatEventDate(state.data.endTime)}
-                      <br />
                       Giờ Việt Nam (UTC+7)
                     </span>
                   </span>
@@ -155,7 +156,15 @@ export function RegistrationPage({
             <RegistrationForm
               event={state.data}
               backUrl={backUrl}
-              onSuccess={setReceipt}
+              onSuccess={(receipt) =>
+                setConfirmation({
+                  receipt,
+                  schedule: formatEventSchedule(
+                    receipt.startTime,
+                    state.data.endTime,
+                  ),
+                })
+              }
             />
           </div>
         </div>

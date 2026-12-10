@@ -17,6 +17,17 @@ afterEach(() => {
 });
 
 describe("sendTicketConfirmationEmail", () => {
+  it("prints the date without placeholder hours for date-only events", () => {
+    const rendered = renderTicketEmail({
+      ...emailParams,
+      startTime: Date.parse("2026-12-15T00:00:00+07:00"),
+      endTime: Date.parse("2026-12-15T23:59:00+07:00"),
+    });
+    for (const body of [rendered.htmlContent, rendered.textContent]) {
+      expect(body).toContain("15/12/2026");
+      expect(body).not.toMatch(/00:00|23:59/);
+    }
+  });
   it("keeps optional font requests on the application origin without ticket credentials", () => {
     const rendered = renderTicketEmail({
       ...emailParams,

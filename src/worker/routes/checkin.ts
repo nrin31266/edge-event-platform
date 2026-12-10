@@ -1,6 +1,6 @@
 import { apiError, parseJson } from "../utils/http";
 import { Hono } from "hono";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, notLike } from "drizzle-orm";
 import { getDb, registrations, checkinLogs, events, eventStaff } from "../db";
 import { sha256Hex } from "../utils/crypto";
 import { authMiddleware, requireRole } from "../middlewares/auth";
@@ -64,6 +64,7 @@ checkinRoutes.post(
               updated_at = ?
             WHERE qr_token_hash = ?
               AND status = 'confirmed'
+              AND id NOT LIKE 'demo-reg-%'
               AND checked_in_at IS NULL
               AND event_id IN (SELECT id FROM events WHERE id = ? AND status = 'published' AND deleted_at IS NULL)
               AND (? = 'admin' OR EXISTS (SELECT 1 FROM event_staff WHERE event_staff.event_id = registrations.event_id AND event_staff.staff_id = ?))
@@ -122,7 +123,12 @@ checkinRoutes.post(
         checkedInAt: registrations.checkedInAt,
       })
       .from(registrations)
-      .where(eq(registrations.qrTokenHash, tokenHash))
+      .where(
+        and(
+          eq(registrations.qrTokenHash, tokenHash),
+          notLike(registrations.id, "demo-reg-%"),
+        ),
+      )
       .limit(1);
 
     const logId = `chk_${crypto.randomUUID()}`;
