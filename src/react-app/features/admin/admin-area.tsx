@@ -36,8 +36,15 @@ export function AdminArea({ route }: { route: AdminRoute }) {
   const query = authClient.useSession();
   const { refetch } = query;
   const [restoring, setRestoring] = useState(false);
+  const [loginShown, setLoginShown] = useState(false);
   const [, tick] = useState(0);
   const { access, expiresAt, invalidate } = useAdminAccess(query);
+  // Better Auth also reports an anonymous session as pending on refetch.
+  // Once shown, keep the public form mounted while that check runs.
+  const showLogin =
+    route === "login" &&
+    (access.kind === "anonymous" || (loginShown && query.data === null));
+  if (showLogin !== loginShown) setLoginShown(showLogin);
   const blocked = restoring || access.kind !== "admin";
   const canMutate = useCallback(
     () =>
@@ -170,11 +177,12 @@ export function AdminArea({ route }: { route: AdminRoute }) {
       </div>
     );
   if (
-    restoring ||
-    access.kind === "loading" ||
-    access.kind === "revalidating" ||
-    access.kind === "interrupted" ||
-    redirect
+    !showLogin &&
+    (restoring ||
+      access.kind === "loading" ||
+      access.kind === "revalidating" ||
+      access.kind === "interrupted" ||
+      redirect)
   )
     return <SessionLoading login={route === "login"} />;
   return (
@@ -197,7 +205,7 @@ export function AdminArea({ route }: { route: AdminRoute }) {
           Edge Event Platform
         </Link>
       </header>
-      {access.kind === "anonymous" ? (
+      {showLogin ? (
         <LoginPage
           onSuccess={() => {
             void refetch();
