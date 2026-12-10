@@ -18,7 +18,7 @@ test("demo seed is repeatable and preserves edits, existing records and auth", (
     db.prepare(`SELECT count(*) AS count FROM ${table}`).get().count;
   const counts = [count("events"), count("registrations"), count("users")];
   assert.equal(counts[0], 33);
-  assert.equal(counts[1], 64);
+  assert.ok(counts[1] > 500);
   assert.equal(counts[2], 2);
   assert.equal(
     count("checkin_logs"),
@@ -32,7 +32,8 @@ test("demo seed is repeatable and preserves edits, existing records and auth", (
   const event = db.prepare(
     "SELECT * FROM events WHERE id = 'demo-vku-open-day'",
   );
-  assert.equal(event.get().current_registrations, 0);
+  assert.ok(event.get().current_registrations > 0);
+  assert.ok(event.get().current_registrations < event.get().max_capacity);
   assert.equal(event.get().start_time, Date.parse("2026-12-14T08:00:00+07:00"));
   assert.equal(event.get().end_time, Date.parse("2026-12-16T19:00:00+07:00"));
   const archive = db
@@ -49,6 +50,22 @@ test("demo seed is repeatable and preserves edits, existing records and auth", (
     ),
   );
   assert.equal(new Set(archive.map(({ image_url }) => image_url)).size, 22);
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) AS count FROM events WHERE status = 'published' AND deleted_at IS NULL AND current_registrations = 0",
+      )
+      .get().count,
+    0,
+  );
+  assert.deepEqual(
+    db
+      .prepare(
+        "SELECT max_capacity AS capacity, current_registrations AS booked FROM events WHERE id = 'demo-vku-one-seat'",
+      )
+      .get(),
+    Object.assign(Object.create(null), { capacity: 2, booked: 1 }),
+  );
   assert.equal(count("event_staff"), 2);
 
   db.exec(
@@ -106,7 +123,9 @@ test("updates unchanged covers and retires only unused rows of the previous demo
       ('demo-ai-1', 'demo-ai-1', 'Fixture', 'Sự kiện mô phỏng dành cho buổi trình diễn Edge Event.', 'VKU', 2, 3, 10, 'published', 1, 1),
       ('demo-ai-2', 'demo-ai-2', 'Edited fixture', 'Sự kiện mô phỏng dành cho buổi trình diễn Edge Event.', 'VKU', 2, 3, 10, 'published', 1, 2),
       ('demo-ai-3', 'demo-ai-3', 'Used fixture', 'Sự kiện mô phỏng dành cho buổi trình diễn Edge Event.', 'VKU', 2, 3, 10, 'published', 1, 1),
-      ('demo-archive-olp', 'demo-archive-olp', 'OLP', 'Tư liệu sự kiện dùng trong bản demo.', 'VKU', 2, 3, 10, 'published', 1, 1);
+      ('demo-archive-olp', 'demo-archive-olp', 'OLP', 'Tư liệu sự kiện dùng trong bản demo.', 'VKU', 2, 3, 10, 'published', 1, 1),
+      ('evt_dcff2f18', 'tech-innovation-day', 'Tech Innovation Day', NULL, 'VKU', 2, 3, 3, 'published', 1, 1),
+      ('demo-vku-one-seat', 'demo-vku-one-seat', 'Một suất', NULL, 'VKU', 2, 3, 1, 'published', 1, 1);
     INSERT INTO registrations (id, event_id, attendee_name, attendee_email, ticket_code, qr_token_hash, status, created_at, updated_at)
     VALUES ('browser-registered', 'demo-ai-3', 'Fixture Test', 'fixture@example.test', 'BROWSER001', 'browser-hash', 'confirmed', 1, 1);`);
   const now = Date.parse("2026-12-10T04:00:00Z");
@@ -118,6 +137,20 @@ test("updates unchanged covers and retires only unused rows of the previous demo
   assert.equal(event.get("demo-ai-2").deleted_at, null);
   assert.equal(event.get("demo-ai-3").deleted_at, null);
   assert.ok(event.get("demo-archive-olp").image_url.startsWith("https://"));
+  assert.equal(
+    db
+      .prepare(
+        "SELECT current_registrations FROM events WHERE id = 'evt_dcff2f18'",
+      )
+      .get().current_registrations,
+    2,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT max_capacity FROM events WHERE id = 'demo-vku-one-seat'")
+      .get().max_capacity,
+    2,
+  );
   assert.equal(
     db
       .prepare(

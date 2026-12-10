@@ -17,6 +17,10 @@ export function formatEventTime(timestamp: number): string {
   return timeFormat.format(timestamp);
 }
 
+export function formatRemainingTickets(remaining: number, capacity: number) {
+  return `Còn ${remaining.toLocaleString("vi-VN")}/${capacity.toLocaleString("vi-VN")} vé`;
+}
+
 export function formatEventSchedule(start: number, end: number): string {
   const firstDay = formatEventDate(start);
   const lastDay = formatEventDate(end);

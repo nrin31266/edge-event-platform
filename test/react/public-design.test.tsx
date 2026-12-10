@@ -8,10 +8,30 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import App from "../../src/react-app/App";
+import { EventCover } from "../../src/react-app/features/events/event-cover";
+import coverVariants from "../../src/react-app/features/events/cover-variants.json";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("loads a small list cover and tries the publisher original if it fails", () => {
+  const [original, variants] = Object.entries(coverVariants)[0];
+  render(
+    <EventCover
+      compact
+      imageUrl={original}
+      title="Sự kiện"
+      startTime={1793928600000}
+    />,
+  );
+  const cover = screen.getByRole("img", { name: "Ảnh bìa Sự kiện" });
+  expect(cover.getAttribute("src")).toBe(variants.small);
+  fireEvent.error(cover);
+  expect(cover.getAttribute("src")).toBe(original);
+  fireEvent.error(cover);
+  expect(screen.queryByRole("img", { name: "Ảnh bìa Sự kiện" })).toBeNull();
 });
 
 it("keeps the hero, switches layouts without fetching again and shows event facts once", async () => {
@@ -46,6 +66,7 @@ it("keeps the hero, switches layouts without fetching again and shows event fact
   const router = createBrowserRouter([{ path: "*", Component: App }]);
   render(<RouterProvider router={router} />);
   await screen.findByRole("heading", { name: event.title });
+  expect(screen.getByText("Còn 16/20 vé")).toBeTruthy();
   expect(
     screen.getByRole("heading", { name: "Khám phá sự kiện tại Đà Nẵng" }),
   ).toBeTruthy();
@@ -63,6 +84,7 @@ it("keeps the hero, switches layouts without fetching again and shows event fact
   expect(fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("link", { name: event.title }));
   await screen.findByRole("button", { name: "Đăng ký vé demo" });
+  expect(screen.getByText("Còn 16/20 vé")).toBeTruthy();
   expect(screen.getAllByText(event.location)).toHaveLength(1);
   expect(screen.getAllByRole("heading", { name: event.title })).toHaveLength(1);
   expect(

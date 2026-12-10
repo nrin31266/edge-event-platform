@@ -42,6 +42,17 @@ const retiredIds = [
   ].map((key) => `demo-archive-${key}`),
 ];
 
+// Existing demo events in local and production, identified explicitly to leave
+// other organizers' events outside this fixture.
+const legacyAttendance = [
+  ["evt_cloud_2026", 37],
+  ["evt_capacity_demo", 1, 0],
+  ["evt_completed_demo", 8],
+  ["evt_7ffcaa79", 61],
+  ["evt_aac5bf99", 114],
+  ["evt_dcff2f18", 47],
+];
+
 const attendeeNames = [
   "Nguyễn Thị Phương Thảo",
   "Trần Minh Quân",
@@ -75,8 +86,14 @@ const fixtureDescription = `(instr(events.description, ${literal(demoNotice)}) =
 
 export function demoSeedSql(now = Date.now(), local = false) {
   const events = [];
-  const registrations = [];
-  const countedEvents = [];
+  const registrationPlans = legacyAttendance.map(
+    ([id, attendance, reserve = 1]) => ({
+      id,
+      key: id,
+      attendance,
+      reserve,
+    }),
+  );
 
   function addEvent({
     key,
@@ -87,6 +104,7 @@ export function demoSeedSql(now = Date.now(), local = false) {
     capacity,
     status = "published",
     attendance = 0,
+    reserve = 1,
     description = demoNotice,
     imageUrl = null,
   }) {
@@ -108,33 +126,11 @@ export function demoSeedSql(now = Date.now(), local = false) {
         now,
       ]),
     );
-    if (attendance === 0) return;
-    countedEvents.push(id);
-    for (let index = 1; index <= attendance; index++) {
-      const registrationId = `demo-reg-${key}-${index}`;
-      const checkedIn = start < now && index % 4 !== 0;
-      const checkedInAt = checkedIn
-        ? Math.min(start + index * 3 * 60_000, now)
-        : null;
-      const createdAt = Math.min(start, now) - ((index % 9) + 1) * day;
-      registrations.push(
-        row([
-          registrationId,
-          id,
-          `${attendeeNames[(index - 1) % attendeeNames.length]} · Demo ${index}`,
-          `${key}.${index}@example.test`,
-          `DEMO-${key.toUpperCase()}-${index}`,
-          hash(`seed-only:${registrationId}`),
-          checkedIn ? "checked_in" : "confirmed",
-          checkedInAt,
-          createdAt,
-          checkedInAt ?? createdAt,
-        ]),
-      );
-    }
+    if (attendance > 0)
+      registrationPlans.push({ id, key, attendance, reserve });
   }
 
-  for (const event of archive) {
+  for (const [index, event] of archive.entries()) {
     const publicSchedule = event.endDate >= "2026-12-12";
     const notice = publicSchedule
       ? "Lịch tham khảo từ ban tổ chức. Vé phát hành trong Edge Event chỉ dùng để diễn tập."
@@ -149,6 +145,7 @@ export function demoSeedSql(now = Date.now(), local = false) {
       start: localTime(event.date, event.startClock ?? "00:00"),
       end: localTime(event.endDate, event.endClock ?? "23:59"),
       capacity: 100,
+      attendance: 24 + ((index * 19 + 11) % 55),
       imageUrl: event.imageUrl,
       description: `${notice}${timeNote} Sức chứa trên trang là thông số demo.
 
@@ -166,6 +163,7 @@ Nguồn: ${event.source}`,
     start: localTime("2026-12-14", "08:00"),
     end: localTime("2026-12-16", "19:00"),
     capacity: 200,
+    attendance: 59,
     imageUrl: cover("bwd").imageUrl,
     description: `${demoNotice} Dùng phiên thực hành này để đăng ký, mở vé QR và check-in thử.
 
@@ -181,6 +179,7 @@ Nguồn: ${cover("bwd").source}`,
     end: localTime("2026-12-16", "16:00"),
     capacity: 12,
     attendance: 12,
+    reserve: 0,
     imageUrl: cover("vedc-final").imageUrl,
     description: `${demoNotice}
 
@@ -194,7 +193,8 @@ Nguồn: ${cover("vedc-final").source}`,
     location: vku,
     start: localTime("2026-12-18", "10:00"),
     end: localTime("2026-12-18", "11:00"),
-    capacity: 1,
+    capacity: 2,
+    attendance: 1,
     description: null,
   });
   addEvent({
@@ -226,12 +226,55 @@ Nguồn: ${cover("vedc-final").source}`,
     attendance: 52,
   });
 
-  const registrationInserts = [];
-  for (let index = 0; index < registrations.length; index += 100) {
-    registrationInserts.push(`INSERT INTO registrations
+  const countedEvents = registrationPlans
+    .map(({ id }) => literal(id))
+    .join(", ");
+  const registrationInserts = registrationPlans.map(
+    ({ id, key, attendance, reserve }) => {
+      const candidates = Array.from({ length: attendance }, (_, index) => {
+        const slot = index + 1;
+        const registrationId = `demo-reg-${key}-${slot}`;
+        return row([
+          slot,
+          registrationId,
+          `${attendeeNames[index % attendeeNames.length]} · Demo ${slot}`,
+          `${key}.${slot}@example.test`,
+          `DEMO-${key.toUpperCase()}-${slot}`,
+          hash(`seed-only:${registrationId}`),
+        ]);
+      });
+      const eventId = literal(id);
+      return `WITH candidates (slot, id, name, email, ticket_code, token_hash) AS (
+      VALUES ${candidates.join(",\n")}
+    ), available AS (
+      SELECT e.id AS event_id, c.*,
+        MIN(e.start_time, ${now}) - (c.slot % 9 + 1) * ${day} AS created_at,
+        CASE WHEN e.start_time < ${now} AND c.slot % 4 != 0
+          THEN MIN(e.start_time + c.slot * 180000, e.end_time, ${now})
+        END AS checked_in_at
+      FROM candidates c JOIN events e ON e.id = ${eventId}
+      WHERE e.deleted_at IS NULL AND e.status IN ('published', 'completed')
+        AND NOT EXISTS (SELECT 1 FROM registrations WHERE id = c.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM registrations
+          WHERE event_id = e.id AND attendee_email = c.email AND status != 'cancelled'
+        )
+      ORDER BY c.slot
+      LIMIT (
+        SELECT COALESCE(MAX(0, e.max_capacity - ${reserve} - COUNT(r.id)), 0)
+        FROM events e LEFT JOIN registrations r ON r.event_id = e.id AND r.status != 'cancelled'
+        WHERE e.id = ${eventId}
+      )
+    )
+    INSERT INTO registrations
       (id, event_id, attendee_name, attendee_email, ticket_code, qr_token_hash, status, checked_in_at, created_at, updated_at)
-      VALUES ${registrations.slice(index, index + 100).join(",\n")} ON CONFLICT(id) DO NOTHING;`);
-  }
+    SELECT id, event_id, name, email, ticket_code, token_hash,
+      CASE WHEN checked_in_at IS NULL THEN 'confirmed' ELSE 'checked_in' END,
+      checked_in_at, created_at, COALESCE(checked_in_at, created_at)
+    FROM available WHERE true ON CONFLICT DO NOTHING;`;
+    },
+  );
+
   return [
     `INSERT INTO events
       (id, title, slug, description, image_url, location, start_time, end_time, max_capacity, current_registrations, status, created_at, updated_at)
@@ -249,10 +292,13 @@ Nguồn: ${cover("vedc-final").source}`,
         AND ${untouchedFixture} AND ${fixtureDescription}
         AND image_url IS NULL AND status = 'published'
         AND NOT EXISTS (SELECT 1 FROM event_staff WHERE event_id = events.id);`,
+    `UPDATE events SET max_capacity = 2
+      WHERE id = 'demo-vku-one-seat' AND max_capacity = 1 AND description IS NULL
+        AND status = 'published' AND current_registrations = 0 AND ${untouchedFixture};`,
     ...registrationInserts,
     `WITH demo_totals AS (
       SELECT event_id, count(*) AS total FROM registrations
-      WHERE status != 'cancelled' AND event_id IN (${countedEvents.map(literal).join(", ")})
+      WHERE status != 'cancelled' AND event_id IN (${countedEvents})
       GROUP BY event_id
     )
     UPDATE events SET current_registrations = demo_totals.total
@@ -263,7 +309,7 @@ Nguồn: ${cover("vedc-final").source}`,
     FROM registrations AS r
     CROSS JOIN (SELECT id FROM users WHERE role = 'staff' ORDER BY id LIMIT 1) AS scanner
     WHERE r.id GLOB 'demo-reg-*' AND r.status = 'checked_in'
-      AND r.event_id IN (${countedEvents.map(literal).join(", ")})
+      AND r.event_id IN (${countedEvents})
     ON CONFLICT(id) DO NOTHING;`,
     ...(local
       ? [

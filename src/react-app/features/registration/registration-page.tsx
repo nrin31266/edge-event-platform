@@ -16,7 +16,11 @@ import {
   EventError,
   EventLoading,
 } from "@/features/events/event-feedback";
-import { formatEventDate, formatEventTime } from "@/features/events/format";
+import {
+  formatEventDate,
+  formatEventTime,
+  formatRemainingTickets,
+} from "@/features/events/format";
 import { useEventRequest } from "@/features/events/use-event-request";
 import type { RegistrationReceipt } from "./api";
 import { RegistrationForm } from "./registration-form";
@@ -133,11 +137,11 @@ export function RegistrationPage({
                     aria-hidden="true"
                     className="size-4 shrink-0 text-primary"
                   />
-                  <span>
-                    <strong className="tabular-nums">
-                      {state.data.remainingSpots.toLocaleString("vi-VN")}
-                    </strong>{" "}
-                    chỗ còn lại
+                  <span className="font-semibold tabular-nums">
+                    {formatRemainingTickets(
+                      state.data.remainingSpots,
+                      state.data.maxCapacity,
+                    )}
                   </span>
                 </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">

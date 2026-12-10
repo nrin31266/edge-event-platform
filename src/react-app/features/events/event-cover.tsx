@@ -2,6 +2,12 @@ import { useState } from "react";
 import { RiCalendarEventLine } from "@remixicon/react";
 import { cn } from "@/lib/utils";
 import { formatEventDate } from "./format";
+import publisherVariants from "./cover-variants.json";
+
+const coverVariants: Record<
+  string,
+  { small: string; medium: string } | undefined
+> = publisherVariants;
 
 export function EventCover({
   imageUrl,
@@ -9,14 +15,28 @@ export function EventCover({
   startTime,
   className,
   compact = false,
+  priority = false,
 }: {
   imageUrl?: string | null;
   title: string;
   startTime: number;
   className?: string;
   compact?: boolean;
+  priority?: boolean;
 }) {
   const [failed, setFailed] = useState<string>();
+  const [retryOriginal, setRetryOriginal] = useState<string>();
+  const variants =
+    imageUrl && retryOriginal !== imageUrl
+      ? coverVariants[imageUrl]
+      : undefined;
+  const srcSet =
+    variants && !compact
+      ? `${variants.small} 300w, ${variants.medium} 768w`
+      : undefined;
+  const sizes = priority
+    ? "(min-width: 1280px) 660px, (min-width: 1024px) 52vw, calc(100vw - 2.5rem)"
+    : "(min-width: 1280px) 395px, (min-width: 1024px) 31vw, (min-width: 768px) 46vw, calc(100vw - 2.5rem)";
   const date = formatEventDate(startTime);
   return (
     <div
@@ -27,13 +47,21 @@ export function EventCover({
     >
       {imageUrl && failed !== imageUrl ? (
         <img
-          src={imageUrl}
+          src={
+            variants ? (compact ? variants.small : variants.medium) : imageUrl
+          }
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           alt={`Ảnh bìa ${title}`}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           decoding="async"
           referrerPolicy="no-referrer"
           className="absolute inset-0 size-full object-cover object-center"
-          onError={() => setFailed(imageUrl)}
+          onError={() => {
+            if (variants) setRetryOriginal(imageUrl);
+            else setFailed(imageUrl);
+          }}
         />
       ) : (
         <div

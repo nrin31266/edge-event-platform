@@ -585,7 +585,8 @@ Bộ demo bổ sung 22 sự kiện có nguồn và ảnh công bố, cùng 6 tì
 [Danh mục sự kiện](../../scripts/fixtures/demo-event-archive.json) ghi ngày, địa
 điểm, ảnh và nguồn. Lịch tháng 12 tham chiếu dùng vé trình diễn trong app.
 Nếu nguồn chỉ công bố ngày, thẻ sự kiện chỉ hiển thị ngày. Ảnh dùng URL HTTPS
-của nguồn, có ngày thay thế trên thẻ khi ảnh tải thất bại.
+của nguồn. Giao diện chọn kích thước phù hợp, thử ảnh gốc nếu bản nhỏ lỗi,
+rồi hiện ngày nếu ảnh gốc cũng không tải được.
 
 | Ngày (giờ Việt Nam)       | Kịch bản                                                     |
 | ------------------------- | ------------------------------------------------------------ |
@@ -620,8 +621,15 @@ pnpm exec wrangler d1 execute DB --config wrangler.json --env production --remot
 Lần nâng cấp từ seed trước cập nhật ảnh và lịch các bản ghi demo còn nguyên,
 và gỡ khỏi danh sách các bản ghi mô phỏng dư. Các sự kiện đã chỉnh sửa, có vé
 tạo từ app hoặc có nhật ký quét thật được giữ lại. Gỡ chỉ đánh dấu bản ghi,
-giữ đăng ký và nhật ký hiện có. Chạy lại đối chiếu bộ đếm mà không nhân bản
-dữ liệu. Staff fixture local có thể thực hành bằng vé mới phát hành qua app.
+giữ đăng ký và nhật ký hiện có. Seed bổ sung đăng ký mô phỏng cho sự kiện
+đã công bố hoặc đã hoàn tất trong danh mục, gồm các sự kiện demo cũ đã chỉ
+định. Lượt đăng ký thêm tuân theo sức chứa và chừa vé để diễn tập, trừ ca
+hết vé. Chạy lại đối chiếu bộ đếm mà không nhân bản dữ liệu. Staff fixture
+local có thể thực hành bằng vé mới phát hành qua app.
+
+Seed là thao tác dữ liệu riêng với deploy và migration. CI trên `main` chỉ
+kiểm tra migration production trước khi deploy. PR này không có migration
+schema mới.
 
 <a id="api-documentation-and-production-bootstrap"></a>
 

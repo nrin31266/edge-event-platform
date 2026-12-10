@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import type { PublicEvent } from "./api";
-import { formatEventSchedule } from "./format";
+import { formatEventSchedule, formatRemainingTickets } from "./format";
 import { EventCover } from "./event-cover";
 import { eventContextSearch } from "./navigation";
 
@@ -49,6 +49,10 @@ export function EventCard({
   view?: "grid" | "list";
 }) {
   const href = `/events/${encodeURIComponent(event.slug)}${eventContextSearch(page, window.location.search)}`;
+  const ticketLabel =
+    event.endTime <= Date.now()
+      ? "Đã đóng đăng ký"
+      : formatRemainingTickets(event.remainingSpots, event.maxCapacity);
   if (view === "list")
     return (
       <article className="flex min-w-0 items-start gap-4 rounded-xl border bg-card p-4 sm:items-center sm:gap-6 sm:p-5">
@@ -80,6 +84,7 @@ export function EventCard({
             />
             <span className="min-w-0 break-words">{event.location}</span>
           </p>
+          <p className="text-sm text-muted-foreground">{ticketLabel}</p>
           <Link
             to={href}
             className="mt-1 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
@@ -87,13 +92,6 @@ export function EventCard({
             Xem chi tiết
           </Link>
         </div>
-        <p className="hidden shrink-0 text-sm text-muted-foreground lg:block">
-          {event.endTime <= Date.now()
-            ? "Đã đóng đăng ký"
-            : event.isFull
-              ? "Hết chỗ"
-              : `${event.remainingSpots} chỗ còn lại`}
-        </p>
       </article>
     );
   return (
@@ -134,19 +132,8 @@ export function EventCard({
         <CardFooter className="flex-col items-stretch gap-4">
           <Separator />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {event.endTime <= Date.now() ? (
-                "Đã đóng đăng ký"
-              ) : event.isFull ? (
-                "Đã đủ lượt đăng ký"
-              ) : (
-                <>
-                  <strong className="font-semibold text-foreground tabular-nums">
-                    {event.remainingSpots.toLocaleString("vi-VN")}
-                  </strong>{" "}
-                  chỗ còn lại
-                </>
-              )}
+            <p className="text-sm font-semibold tabular-nums text-foreground">
+              {ticketLabel}
             </p>
             <Button
               variant="outline"

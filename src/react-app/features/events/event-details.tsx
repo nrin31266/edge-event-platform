@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import type { PublicEvent } from "./api";
 import { EventAvailability } from "./event-card";
 import { EventCover } from "./event-cover";
-import { formatEventSchedule } from "./format";
+import { formatEventSchedule, formatRemainingTickets } from "./format";
 
 type EventDetailsData = Pick<
   PublicEvent,
@@ -21,6 +21,7 @@ type EventDetailsData = Pick<
   | "location"
   | "startTime"
   | "endTime"
+  | "maxCapacity"
   | "remainingSpots"
   | "isFull"
 >;
@@ -46,6 +47,7 @@ export function EventDetails({
         imageUrl={event.imageUrl}
         title={event.title}
         startTime={event.startTime}
+        priority={Boolean(registrationHref)}
         className="order-2 aspect-[2.4] rounded-xl lg:order-none lg:aspect-[16/10]"
       />
       <section
@@ -87,19 +89,10 @@ export function EventDetails({
         </dl>
         <Separator />
         <div className="flex flex-col gap-4 rounded-lg bg-secondary p-4">
-          <p className="text-sm text-muted-foreground">
-            {ended ? (
-              "Đăng ký đã đóng"
-            ) : event.isFull ? (
-              "Đã hết chỗ"
-            ) : (
-              <>
-                <strong className="text-2xl font-semibold text-foreground tabular-nums">
-                  {event.remainingSpots.toLocaleString("vi-VN")}
-                </strong>{" "}
-                {isDemo ? "chỗ demo còn lại" : "chỗ còn lại"}
-              </>
-            )}
+          <p className="font-semibold tabular-nums text-foreground">
+            {ended
+              ? "Đăng ký đã đóng"
+              : formatRemainingTickets(event.remainingSpots, event.maxCapacity)}
           </p>
           {ended || event.isFull ? (
             <Button size="lg" className="w-full" disabled>
