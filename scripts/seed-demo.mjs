@@ -9,9 +9,8 @@ const archive = JSON.parse(
 );
 const hour = 3_600_000;
 const day = hour * 24;
-const vku = "VKU, Đà Nẵng";
-const demoNotice = "Sự kiện mô phỏng dành cho buổi trình diễn Edge Event.";
 const localTime = (date, clock) => Date.parse(`${date}T${clock}:00+07:00`);
+const openGrantThreshold = localTime("2026-12-15", "00:00");
 
 const retiredIds = [
   ...[
@@ -26,6 +25,28 @@ const retiredIds = [
     Array.from({ length: 6 }, (_, index) => `demo-${program}-${index + 1}`),
   ),
   ...[
+    "olp",
+    "olpai",
+    "icpc-camp",
+    "vedc-final",
+    "k-career",
+    "tourism",
+    "ai-pedagogy",
+    "vedc-semi",
+    "welcome-k26",
+    "job-fair",
+    "bwd",
+    "koica",
+    "diff",
+    "hoi-an-heritage",
+    "hoi-an-lantern",
+    "ariyana-christmas",
+    "four-points-christmas",
+    "my-son-echoes",
+    "han-river-christmas",
+    "viettel-yfest",
+    "an-hai-food",
+    "new-year",
     "danaff",
     "ddc",
     "dhoi",
@@ -39,29 +60,90 @@ const retiredIds = [
     "school-opening",
     "vietnam-korea",
   ].map((key) => `demo-archive-${key}`),
+  "demo-vku-open-day",
+  "demo-vku-full",
+  "demo-vku-one-seat",
+  "demo-vku-draft",
+  "demo-vku-cancelled",
+  "demo-vku-completed",
 ];
 
-// Existing demo events in local and production, identified explicitly to leave
-// other organizers' events outside this fixture.
-const legacyAttendance = [
-  ["evt_cloud_2026", 37],
-  ["evt_capacity_demo", 1, 0],
-  ["evt_completed_demo", 8],
-  ["evt_7ffcaa79", 61],
-  ["evt_aac5bf99", 114],
-  ["evt_dcff2f18", 47],
+const surnames = [
+  "Nguyễn",
+  "Trần",
+  "Lê",
+  "Phạm",
+  "Hoàng",
+  "Huỳnh",
+  "Phan",
+  "Vũ",
+  "Võ",
+  "Đặng",
+  "Bùi",
+  "Đỗ",
+  "Hồ",
+  "Ngô",
+  "Dương",
+  "Lý",
 ];
 
-const attendeeNames = [
-  "Nguyễn Thị Phương Thảo",
-  "Trần Minh Quân",
-  "Lê Ngọc Anh",
-  "Phạm Hoàng Nam",
-  "Võ Thị Thu Hà",
-  "Đặng Khánh Linh",
-  "Hồ Gia Huy",
-  "Nguyễn Bảo Ngọc",
+const middleNames = [
+  "Thị Phương",
+  "Minh",
+  "Ngọc",
+  "Hoàng",
+  "Thị Thu",
+  "Khánh",
+  "Gia",
+  "Bảo",
+  "Thanh",
+  "Anh",
+  "Quốc",
+  "Thùy",
+  "Đức",
+  "Xuân",
+  "Hữu",
 ];
+
+const givenNames = [
+  "Thảo",
+  "Quân",
+  "Anh",
+  "Nam",
+  "Hà",
+  "Linh",
+  "Huy",
+  "Ngọc",
+  "Tú",
+  "Khang",
+  "Vy",
+  "Phúc",
+  "Nhi",
+  "Long",
+  "Trang",
+  "Tâm",
+  "Duy",
+  "Hiếu",
+  "Uyên",
+];
+
+function studentName(eventIndex, slot) {
+  const s = surnames[(eventIndex * 3 + slot) % surnames.length];
+  const m = middleNames[(eventIndex * 5 + slot * 2) % middleNames.length];
+  const g = givenNames[(eventIndex * 7 + slot * 3) % givenNames.length];
+  return `${s} ${m} ${g}`;
+}
+
+function buildDescription(event) {
+  const bullets = event.highlights.map((item) => `• ${item}`).join("\n");
+  return [
+    `🚀 ${event.summary}`,
+    `✨ Điểm nổi bật:\n${bullets}`,
+    `🎯 Đối tượng tham dự: ${event.audience}\n🎟️ Check-in: Xuất trình mã QR điện tử tại quầy đón tiếp để xác nhận tham dự nhanh chóng.`,
+    "📌 Lưu ý: Thời gian tổ chức và số lượng vé là dữ liệu minh họa phục vụ buổi demo đồ án môn Điện toán đám mây (Cloud Computing), tham khảo từ sự kiện thực tế từng tổ chức.",
+    `Nguồn: ${event.source}`,
+  ].join("\n\n");
+}
 
 const literal = (value) =>
   value === null
@@ -79,163 +161,64 @@ const untouchedFixture = `events.created_by IS NULL AND events.created_at = even
     AND NOT EXISTS (
       SELECT 1 FROM checkin_logs WHERE event_id = events.id AND id NOT GLOB 'demo-scan-*'
     )`;
-const fixtureDescription = `(instr(events.description, ${literal(demoNotice)}) = 1
-    OR instr(events.description, 'Tư liệu sự kiện dùng trong bản demo.') = 1)`;
 
-export function demoSeedSql(now = Date.now(), local = false) {
+export function demoSeedSql(now = Date.now(), options = false) {
+  const { local, reset } =
+    typeof options === "boolean"
+      ? { local: options, reset: false }
+      : { local: Boolean(options?.local), reset: Boolean(options?.reset) };
+
   const events = [];
-  const registrationPlans = legacyAttendance.map(
-    ([id, attendance, reserve = 1]) => ({
-      id,
-      key: id,
-      attendance,
-      reserve,
-    }),
-  );
+  const registrationPlans = [];
 
-  function addEvent({
-    key,
-    title,
-    location,
-    start,
-    end,
-    capacity,
-    status = "published",
-    attendance = 0,
-    reserve = 1,
-    description = demoNotice,
-    imageUrl = null,
-  }) {
-    const id = `demo-${key}`;
+  for (const [eventIndex, event] of archive.entries()) {
+    const id = `demo-${event.key}`;
+    const start = localTime(event.date, event.startClock ?? "08:00");
+    const end = localTime(event.endDate, event.endClock ?? "17:00");
+    const status = event.status ?? "published";
+    const attendance = event.attendance ?? 0;
+    const reserve = event.reserve ?? 1;
+
     events.push(
       row([
         id,
-        title,
+        event.title,
         id,
-        description,
-        imageUrl,
-        location,
+        buildDescription(event),
+        event.imageUrl ?? null,
+        event.location,
         start,
         end,
-        capacity,
+        event.capacity,
         0,
         status,
         now,
         now,
       ]),
     );
-    if (attendance > 0)
-      registrationPlans.push({ id, key, attendance, reserve });
+    if (attendance > 0 && (status === "published" || status === "completed")) {
+      registrationPlans.push({
+        id,
+        key: event.key,
+        eventIndex,
+        attendance,
+        reserve,
+      });
+    }
   }
-
-  for (const [index, event] of archive.entries()) {
-    const publicSchedule = event.endDate >= "2026-12-12";
-    const notice = publicSchedule
-      ? "Lịch tham khảo từ ban tổ chức. Vé phát hành trong Edge Event chỉ dùng để diễn tập."
-      : "Tư liệu sự kiện dùng trong bản demo.";
-    const timeNote = event.startClock
-      ? ""
-      : " Khung giờ hiển thị là mốc minh họa. Xem nguồn để biết giờ tổ chức.";
-    addEvent({
-      key: `archive-${event.key}`,
-      title: publicSchedule ? `[Demo] ${event.title}` : event.title,
-      location: event.location,
-      start: localTime(event.date, event.startClock ?? "00:00"),
-      end: localTime(event.endDate, event.endClock ?? "23:59"),
-      capacity: 100,
-      attendance: 24 + ((index * 19 + 11) % 55),
-      imageUrl: event.imageUrl,
-      description: `${notice}${timeNote} Sức chứa trên trang là thông số demo.
-
-Ảnh: ${event.imageCredit}.
-
-Nguồn: ${event.source}`,
-    });
-  }
-
-  const cover = (key) => archive.find((event) => event.key === key);
-  addEvent({
-    key: "vku-open-day",
-    title: "[Demo] Ngày hội trải nghiệm công nghệ VKU",
-    location: vku,
-    start: localTime("2026-12-14", "08:00"),
-    end: localTime("2026-12-16", "19:00"),
-    capacity: 200,
-    attendance: 59,
-    imageUrl: cover("bwd").imageUrl,
-    description: `${demoNotice} Dùng phiên thực hành này để đăng ký, mở vé QR và check-in thử.
-
-Ảnh minh họa: Chung kết Best Web Design 2026 của VKU.
-
-Nguồn: ${cover("bwd").source}`,
-  });
-  addEvent({
-    key: "vku-full",
-    title: "[Demo] Workshop thiết kế vi mạch đã kín chỗ",
-    location: vku,
-    start: localTime("2026-12-16", "14:00"),
-    end: localTime("2026-12-16", "16:00"),
-    capacity: 12,
-    attendance: 12,
-    reserve: 0,
-    imageUrl: cover("vedc-final").imageUrl,
-    description: `${demoNotice}
-
-Ảnh minh họa: Chung kết Thiết kế Điện tử Việt Nam 2026.
-
-Nguồn: ${cover("vedc-final").source}`,
-  });
-  addEvent({
-    key: "vku-one-seat",
-    title: "[Demo] Hướng dẫn làm đồ án · Một suất",
-    location: vku,
-    start: localTime("2026-12-18", "10:00"),
-    end: localTime("2026-12-18", "11:00"),
-    capacity: 2,
-    attendance: 1,
-    description: null,
-  });
-  addEvent({
-    key: "vku-draft",
-    title: "[Demo] Hội thảo khởi nghiệp sinh viên",
-    location: vku,
-    start: localTime("2026-12-20", "09:00"),
-    end: localTime("2026-12-20", "11:00"),
-    capacity: 100,
-    status: "draft",
-  });
-  addEvent({
-    key: "vku-cancelled",
-    title: "[Demo] Giao lưu câu lạc bộ",
-    location: vku,
-    start: localTime("2026-12-08", "09:00"),
-    end: localTime("2026-12-08", "10:00"),
-    capacity: 60,
-    status: "cancelled",
-  });
-  addEvent({
-    key: "vku-completed",
-    title: "[Demo] Trưng bày đồ án công nghệ",
-    location: vku,
-    start: localTime("2026-12-09", "08:00"),
-    end: localTime("2026-12-09", "12:00"),
-    capacity: 120,
-    status: "completed",
-    attendance: 52,
-  });
 
   const countedEvents = registrationPlans
     .map(({ id }) => literal(id))
     .join(", ");
   const registrationInserts = registrationPlans.map(
-    ({ id, key, attendance, reserve }) => {
+    ({ id, key, eventIndex, attendance, reserve }) => {
       const candidates = Array.from({ length: attendance }, (_, index) => {
         const slot = index + 1;
         const registrationId = `demo-reg-${key}-${slot}`;
         return row([
           slot,
           registrationId,
-          `${attendeeNames[index % attendeeNames.length]} · Demo ${slot}`,
+          studentName(eventIndex, slot),
           `${key}.${slot}@example.test`,
           `DEMO-${key.toUpperCase()}-${slot}`,
         ]);
@@ -272,28 +255,47 @@ Nguồn: ${cover("vedc-final").source}`,
     },
   );
 
+  const resetStatements = reset
+    ? [
+        "DELETE FROM checkin_logs;",
+        "DELETE FROM registrations;",
+        "DELETE FROM event_staff;",
+        "DELETE FROM events;",
+      ]
+    : [
+        `UPDATE events SET deleted_at = ${now}, updated_at = ${now}
+      WHERE id IN (${retiredIds.map(literal).join(", ")})
+        AND ${untouchedFixture}
+        AND NOT EXISTS (SELECT 1 FROM event_staff WHERE event_id = events.id);`,
+      ];
+
   return [
+    ...resetStatements,
     `INSERT INTO events
       (id, title, slug, description, image_url, location, start_time, end_time, max_capacity, current_registrations, status, created_at, updated_at)
       VALUES ${events.join(",\n")}
       ON CONFLICT(id) DO UPDATE SET
-        title = excluded.title, image_url = excluded.image_url,
-        description = excluded.description, start_time = excluded.start_time, end_time = excluded.end_time
-      WHERE ${untouchedFixture} AND events.image_url IS NULL AND events.status = excluded.status
-        AND (events.start_time != excluded.start_time OR events.end_time != excluded.end_time OR excluded.image_url IS NOT NULL)
-        AND (${fixtureDescription} OR (events.id = 'demo-vku-one-seat' AND events.description IS NULL))
-        AND events.id NOT IN ('demo-vku-completed', 'demo-vku-cancelled');
-    `,
-    `UPDATE events SET deleted_at = ${now}, updated_at = ${now}
-      WHERE id IN (${retiredIds.map(literal).join(", ")})
-        AND ${untouchedFixture} AND ${fixtureDescription}
-        AND image_url IS NULL AND status = 'published'
-        AND NOT EXISTS (SELECT 1 FROM event_staff WHERE event_id = events.id);`,
-    `UPDATE events SET max_capacity = 2
-      WHERE id = 'demo-vku-one-seat' AND max_capacity = 1 AND description IS NULL
-        AND status = 'published' AND current_registrations = 0 AND ${untouchedFixture};`,
+        title = excluded.title,
+        description = excluded.description,
+        image_url = excluded.image_url,
+        location = excluded.location,
+        start_time = excluded.start_time,
+        end_time = excluded.end_time,
+        max_capacity = excluded.max_capacity
+      WHERE ${untouchedFixture} AND events.status = excluded.status
+        AND (
+          events.title != excluded.title
+          OR COALESCE(events.description, '') != COALESCE(excluded.description, '')
+          OR COALESCE(events.image_url, '') != COALESCE(excluded.image_url, '')
+          OR events.location != excluded.location
+          OR events.start_time != excluded.start_time
+          OR events.end_time != excluded.end_time
+          OR events.max_capacity != excluded.max_capacity
+        );`,
     ...registrationInserts,
-    `WITH demo_totals AS (
+    ...(countedEvents
+      ? [
+          `WITH demo_totals AS (
       SELECT e.id AS event_id, count(r.id) AS total FROM events e
       LEFT JOIN registrations r ON r.event_id = e.id AND r.status != 'cancelled'
       WHERE e.id IN (${countedEvents}) AND e.deleted_at IS NULL
@@ -302,18 +304,22 @@ Nguồn: ${cover("vedc-final").source}`,
     UPDATE events SET current_registrations = demo_totals.total
     FROM demo_totals
     WHERE events.id = demo_totals.event_id AND events.current_registrations != demo_totals.total;`,
-    `INSERT INTO checkin_logs (id, event_id, registration_id, scanned_hash, staff_id, scan_result, scanned_at)
+          `INSERT INTO checkin_logs (id, event_id, registration_id, scanned_hash, staff_id, scan_result, scanned_at)
     SELECT 'demo-scan-' || r.id, r.event_id, r.id, r.qr_token_hash, scanner.id, 'success', r.checked_in_at
     FROM registrations AS r
     CROSS JOIN (SELECT id FROM users WHERE role = 'staff' ORDER BY id LIMIT 1) AS scanner
     WHERE r.id GLOB 'demo-reg-*' AND r.status = 'checked_in'
       AND r.event_id IN (${countedEvents})
     ON CONFLICT(id) DO NOTHING;`,
+        ]
+      : []),
     ...(local
       ? [
           `INSERT INTO event_staff (event_id, staff_id, assigned_at)
       SELECT events.id, users.id, ${now} FROM events JOIN users
-      WHERE events.id IN ('demo-vku-open-day', 'demo-vku-one-seat')
+      WHERE events.deleted_at IS NULL
+        AND events.status = 'published'
+        AND events.end_time >= ${openGrantThreshold}
         AND users.id = 'usr_staff_01' AND users.role = 'staff'
       ON CONFLICT(event_id, staff_id) DO NOTHING;`,
         ]
@@ -323,6 +329,9 @@ Nguồn: ${cover("vedc-final").source}`,
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.stdout.write(
-    demoSeedSql(Date.now(), process.argv.includes("--local-grants")),
+    demoSeedSql(Date.now(), {
+      local: process.argv.includes("--local-grants"),
+      reset: process.argv.includes("--reset"),
+    }),
   );
 }

@@ -581,36 +581,40 @@ remote; production dùng bootstrap riêng bên dưới.
 
 ### Dữ liệu trình diễn VKU và Đà Nẵng
 
-Bộ demo bổ sung 22 sự kiện có nguồn và ảnh công bố, cùng 6 tình huống thực hành.
-[Danh mục sự kiện](../../scripts/fixtures/demo-event-archive.json) ghi ngày, địa
-điểm, ảnh và nguồn. Lịch tháng 12 tham chiếu dùng vé trình diễn trong app.
-Nếu nguồn chỉ công bố ngày, thẻ sự kiện chỉ hiển thị ngày. Ảnh dùng URL HTTPS
-của nguồn. Giao diện chọn kích thước phù hợp, thử ảnh gốc nếu bản nhỏ lỗi,
-rồi hiện ngày nếu ảnh gốc cũng không tải được.
+Bộ dữ liệu demo gồm 24 sự kiện sinh viên tại VKU, các trường thành viên Đại học
+Đà Nẵng (DUT, DUE, UED, UFLS) và cộng đồng công nghệ sinh viên Đà Nẵng, dựa trên
+các sự kiện thực tế từng được tổ chức và sắp lịch minh họa rải từ
+`01/12/2026` đến `20/12/2026` (cao điểm `15–18/12/2026`). Giao diện danh sách
+không gắn nhãn demo ở tiêu đề; ghi chú minh họa cho học phần **Điện toán đám mây
+(Cloud Computing)** chỉ đặt nhẹ ở cuối phần **Về sự kiện** cùng nguồn tham khảo
+và ảnh HTTPS của sự kiện.
 
-| Ngày (giờ Việt Nam)       | Kịch bản                                                     |
-| ------------------------- | ------------------------------------------------------------ |
-| 14/12 08:00 – 16/12 19:00 | Ngày hội trải nghiệm VKU, đăng ký và quét vé thử             |
-| 15/12                     | Âm vang Mỹ Sơn, lịch tham khảo                               |
-| 16/12 14:00 – 16:00       | Workshop vi mạch đã hết chỗ                                  |
-| 18/12 10:00 – 11:00       | Hướng dẫn làm đồ án, một suất                                |
-| 18–20/12                  | Han River Christmas Market và Viettel Y-Fest, lịch tham khảo |
+| Ngày (giờ Việt Nam) | Sự kiện tiêu biểu / kịch bản                                            |
+| ------------------- | ----------------------------------------------------------------------- |
+| 01/12 – 13/12       | Chào tân sinh viên VKU/UED, Ideathon UFLS, ICPC Camp, OLP/ICPC, DevFest |
+| 15/12 – 18/12       | Cao điểm 13 sự kiện mở: OlpAI'26, BWD, VKU/DUT Job Fair, RoboCar, KOICA |
+| 16/12 14:00 – 17:00 | Hội thảo Vi mạch Bán dẫn VKU (`demo-vku-ic-workshop`, đã hết chỗ 30/30) |
+| 18/12 09:00 – 18:00 | Agora Convo AI Hackathon (`demo-dut-agora-hackathon`, còn đúng 1 suất)  |
+| 10/12, 11/12, 20/12 | `completed` (có log check-in), `cancelled` và `draft` để kiểm tra Admin |
 
-Chuẩn bị dữ liệu trình diễn trên DB local. Chuỗi lệnh này giữ DB hiện tại.
+Chuẩn bị và làm mới toàn bộ danh mục sự kiện demo trên DB local:
 
 ```bash
+pnpm db:reset:local
 pnpm db:migrate:local
 pnpm db:seed:local
-node scripts/seed-demo.mjs --local-grants > /tmp/edge-event-demo-local.sql
+node scripts/seed-demo.mjs --reset --local-grants > /tmp/edge-event-demo-local.sql
 pnpm db:query --file=/tmp/edge-event-demo-local.sql
+rm -f /tmp/edge-event-demo-local.sql
 pnpm db:seed:demo-accounts local
 ```
 
-`--local-grants` gán hai sự kiện thực hành cho Staff fixture local. Để diễn tập,
-dùng `/events/demo-vku-open-day` để nhận vé mới, rồi mở sự kiện đó trong Staff
-để check-in. Dùng `/admin/events/demo-vku-completed/analytics` để xem dữ liệu
-check-in giả lập đã chuẩn bị. Các đăng ký dựng sẵn có mã thống kê, còn vé QR
-thực hành được tạo qua luồng đăng ký của ứng dụng.
+`--reset` xóa sạch các bảng sự kiện/đăng ký/check-in cũ trước khi nạp mới (giữ
+nguyên bảng `users` và `accounts`), còn `--local-grants` gán các sự kiện mở từ
+`15/12` cho Staff fixture local. Để diễn tập, mở `/events/demo-vku-job-fair` hoặc
+`/events/demo-dut-agora-hackathon` để nhận vé QR mới, rồi mở sự kiện đó trong
+Staff để check-in. Dùng `/admin/events/demo-vku-olp-icpc/analytics` để xem biểu
+đồ thống kê check-in đã chuẩn bị sẵn.
 
 Ở môi trường demo production, kiểm tra đúng DB, danh sách migration và lưu mốc
 Time Travel trước khi nhập. Nếu danh sách có migration đang chờ, áp dụng theo
@@ -619,27 +623,18 @@ quy trình release ở trên trước khi seed dữ liệu.
 ```bash
 pnpm exec wrangler d1 migrations list DB --config wrangler.json --env production --remote
 pnpm exec wrangler d1 time-travel info DB --config wrangler.json --env production
-node scripts/seed-demo.mjs > /tmp/edge-event-demo-production.sql
-pnpm exec wrangler d1 execute DB --config wrangler.json --env production --remote --file=/tmp/edge-event-demo-production.sql
+node scripts/seed-demo.mjs --reset > /tmp/edge-event-demo-production.sql
+pnpm exec wrangler d1 execute DB --config wrangler.json --env production --remote --file=/tmp/edge-event-demo-production.sql --yes
+rm -f /tmp/edge-event-demo-production.sql
 pnpm db:seed:demo-accounts production
 ```
 
-Lệnh seed tài khoản tạo `admin` và `staff1` đến `staff3` cho môi trường được
-chọn. Ba Staff được phân công Ngày hội trải nghiệm VKU và sự kiện một suất.
-Cả bốn đăng nhập tại `/login` bằng tên ngắn hoặc email tương ứng từ tệp
-`~/.local/share/edge-event-platform/ACCCOUNT.md`. Script tạo tệp với quyền đọc
-và ghi dành cho chủ tệp. Giữ tệp để chạy lại seed với cùng mật khẩu production.
-Lệnh chạy lại giữ mật khẩu và các phiên đã có. Khi chuyển máy, chuyển tệp qua
-kênh riêng trước khi chạy lại seed trên cùng DB production.
-
-Lần nâng cấp từ seed trước cập nhật ảnh và lịch các bản ghi demo còn nguyên,
-và gỡ khỏi danh sách các bản ghi mô phỏng dư. Các sự kiện đã chỉnh sửa, có vé
-tạo từ app hoặc có nhật ký quét thật được giữ lại. Gỡ chỉ đánh dấu bản ghi,
-giữ đăng ký và nhật ký hiện có. Seed bổ sung đăng ký mô phỏng cho sự kiện
-đã công bố hoặc đã hoàn tất trong danh mục, gồm các sự kiện demo cũ đã chỉ
-định. Lượt đăng ký thêm tuân theo sức chứa và chừa vé để diễn tập, trừ ca
-hết vé. Chạy lại đối chiếu bộ đếm mà không nhân bản dữ liệu. Staff fixture
-local có thể thực hành bằng vé mới phát hành qua app.
+Lệnh `pnpm db:seed:demo-accounts local|production` tạo hoặc cập nhật 4 tài khoản
+demo (`admin`, `staff1`, `staff2`, `staff3` với miền `@edge-event-demo.test`),
+đồng thời đặt lại mật khẩu toàn bộ tài khoản credential hiện có trong database
+sang `12345678`, xóa các session cũ, phân công tất cả Staff vào mọi sự kiện
+`published` đang mở từ `15/12` và cập nhật tệp
+`~/.local/share/edge-event-platform/ACCCOUNT.md` (quyền `0600`).
 
 Seed là thao tác dữ liệu riêng với deploy và migration. CI trên `main` chỉ
 kiểm tra migration production trước khi deploy. PR này không có migration
